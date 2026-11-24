@@ -1,24 +1,38 @@
 steps:
+  # ШАГ 1: Сборка и unit-тесты
   build_and_test:
     image: python:3.11-slim
     commands:
-      - echo ">>> Шаг 1: Сборка и unit-тесты"
+      - echo ">>> Запуск unit-тестов..."
       - python test_unit.py
 
+  # ШАГ 2: Раскатка на Staging
   deploy_staging:
-    image: alpine
+    image: docker:cli
+    volumes:
+      - //var/run/docker.sock:/var/run/docker.sock
     commands:
-      - echo ">>> Шаг 2: Раскатка на Staging"
-      - sleep 2
+      - echo ">>> Остановка старого Staging..."
+      - docker compose -f docker-compose.staging.yml down || true
+      - echo ">>> Сборка и запуск нового Staging..."
+      - docker compose -f docker-compose.staging.yml up -d --build
 
+  # ШАГ 3: E2E тесты на Staging (обращается к реальному запущенному контейнеру!)
   e2e_test:
-    image: alpine
+    image: alpine/curl
     commands:
-      - echo ">>> Шаг 3: E2E тесты на Staging"
-      - sleep 2
+      - echo ">>> Ожидание запуска Staging (5 сек)..."
+      - sleep 5
+      - echo ">>> Выполнение E2E health-check..."
+      - curl -f http://host.docker.internal:8080/health || (echo "E2E провален!" && exit 1)
 
+  # ШАГ 4: Раскатка на Production (та же версия, что прошла E2E)
   deploy_production:
-    image: alpine
+    image: docker:cli
+    volumes:
+      - //var/run/docker.sock:/var/run/docker.sock
     commands:
-      - echo ">>> Шаг 4: Раскатка на Production"
-      - sleep 2
+      - echo ">>> Остановка старого Production..."
+      - docker compose -f docker-compose.production.yml down || true
+      - echo ">>> Запуск Production..."
+      - docker compose -f docker-compose.production.yml up -d --build

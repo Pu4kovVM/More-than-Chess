@@ -1,0 +1,9 @@
+services:
+  app:
+    build: .
+    container_name: more_than_chess_staging
+    ports:
+      - "8080:80"
+    environment:
+      - ENVIRONMENT=staging
+      - SECRET_KEY=staging_secret_key_not_in_repo

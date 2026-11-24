@@ -1,0 +1,9 @@
+services:
+  app:
+    build: .
+    container_name: more_than_chess_production
+    ports:
+      - "8081:80"
+    environment:
+      - ENVIRONMENT=production
+      - SECRET_KEY=production_secret_key_not_in_repo
