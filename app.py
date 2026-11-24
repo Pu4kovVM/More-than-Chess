@@ -7,16 +7,11 @@ class SimpleHandler(BaseHTTPRequestHandler):
             self.send_header('Content-type', 'text/plain')
             self.end_headers()
             self.wfile.write(b"More than Chess is healthy and running!")
-        elif self.path == '/':
+        else:
             self.send_response(200)
             self.send_header('Content-type', 'text/plain')
             self.end_headers()
             self.wfile.write(b"Welcome to More than Chess!")
-        else:
-            self.send_response(404)          # ← НЕИЗВЕСТНЫЙ ПУТЬ = 404
-            self.send_header('Content-type', 'text/plain')
-            self.end_headers()
-            self.wfile.write(b"Not Found")
 
 if __name__ == "__main__":
     print("Starting server on port 80...")

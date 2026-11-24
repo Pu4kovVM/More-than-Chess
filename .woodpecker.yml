@@ -24,7 +24,7 @@ steps:
       - echo ">>> Ожидание запуска Staging (5 сек)..."
       - sleep 5
       - echo ">>> Выполнение E2E health-check..."
-      - curl -f http://host.docker.internal:8080/fake || (echo "E2E провален!" && exit 1)
+      - curl -f http://host.docker.internal:8080/health || (echo "E2E провален!" && exit 1)
 
   # ШАГ 4: Раскатка на Production (та же версия, что прошла E2E)
   deploy_production:
