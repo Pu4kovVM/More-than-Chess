@@ -1,0 +1,24 @@
+steps:
+  build_and_test:
+    image: python:3.11-slim
+    commands:
+      - echo ">>> Шаг 1: Сборка и unit-тесты"
+      - python test_unit.py
+
+  deploy_staging:
+    image: alpine
+    commands:
+      - echo ">>> Шаг 2: Раскатка на Staging"
+      - sleep 2
+
+  e2e_test:
+    image: alpine
+    commands:
+      - echo ">>> Шаг 3: E2E тесты на Staging"
+      - sleep 2
+
+  deploy_production:
+    image: alpine
+    commands:
+      - echo ">>> Шаг 4: Раскатка на Production"
+      - sleep 2
