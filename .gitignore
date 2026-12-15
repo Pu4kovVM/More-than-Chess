@@ -5,21 +5,38 @@ __pycache__/
 *.so
 .Python
 build/
+develop-eggs/
 dist/
-*.egg-info/
+downloads/
+eggs/
 .eggs/
+lib/
+lib64/
+parts/
+sdist/
+var/
+wheels/
+*.egg-info/
+.installed.cfg
 *.egg
+MANIFEST
 .venv/
 venv/
-env/
 ENV/
+env/
 .pytest_cache/
 .mypy_cache/
 .ruff_cache/
 .coverage
+.coverage.*
 htmlcov/
 .tox/
 .nox/
+nosetests.xml
+coverage.xml
+*.cover
+*.py,cover
+.hypothesis/
 
 # Environment
 .env
@@ -28,8 +45,11 @@ htmlcov/
 
 # Docker
 docker-compose.override.yml
+docker-compose.override.yaml
 docker-compose.*.override.yml
+docker-compose.*.override.yaml
 .docker/
+**/.dockerignore
 
 # VS Code
 .vscode/*
@@ -39,6 +59,7 @@ docker-compose.*.override.yml
 !.vscode/extensions.json
 !.vscode/*.code-snippets
 .history/
+*.code-workspace
 
 # Project-specific
 auto-opencode.ps1
