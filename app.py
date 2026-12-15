@@ -1,6 +1,16 @@
+import time
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
 class SimpleHandler(BaseHTTPRequestHandler):
+    def handle_one_request(self):
+        self._request_start_time = time.perf_counter()
+        super().handle_one_request()
+
+    def log_message(self, format, *args):
+        duration_ms = (time.perf_counter() - getattr(self, "_request_start_time", time.perf_counter())) * 1000
+        message = format % args
+        print(f"{self.address_string()} - - [{self.log_date_time_string()}] {message} {duration_ms:.2f}ms", flush=True)
+
     def do_GET(self):
         if self.path == '/health':
             self.send_response(200)
