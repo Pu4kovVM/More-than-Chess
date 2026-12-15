@@ -5,6 +5,7 @@ response and a default welcome response.
 """
 
 from http.server import BaseHTTPRequestHandler, HTTPServer
+import time
 
 
 class SimpleHandler(BaseHTTPRequestHandler):
@@ -24,25 +25,27 @@ class SimpleHandler(BaseHTTPRequestHandler):
         The response includes a Content-Type header set to text/plain and writes
         the appropriate message body to the client.
         """
+        start = time.perf_counter()
         # Check whether the client requested the health check endpoint.
         if self.path == '/health':
-            # Send a successful HTTP status code for the health check.
-            self.send_response(200)
-            # Declare the response body format as plain text.
-            self.send_header('Content-type', 'text/plain')
-            # Finalize response headers before writing the body.
-            self.end_headers()
-            # Write the health confirmation message to the response stream.
-            self.wfile.write(b"More than Chess is healthy and running!")
+            status = 200
+            body = b"More than Chess is healthy and running!"
         else:
             # For all non-health paths, return a successful default response.
-            self.send_response(200)
-            # Declare the response body format as plain text.
-            self.send_header('Content-type', 'text/plain')
-            # Finalize response headers before writing the body.
-            self.end_headers()
-            # Write the default welcome message to the response stream.
-            self.wfile.write(b"Welcome to More than Chess!")
+            status = 200
+            body = b"Welcome to More than Chess!"
+
+        # Send a successful HTTP status code for the response.
+        self.send_response(status)
+        # Declare the response body format as plain text.
+        self.send_header('Content-type', 'text/plain')
+        # Finalize response headers before writing the body.
+        self.end_headers()
+        # Write the response message to the response stream.
+        self.wfile.write(body)
+
+        duration_ms = (time.perf_counter() - start) * 1000
+        print(f"{self.command} {self.path} -> {status} ({duration_ms:.2f}ms)", flush=True)
 
 
 if __name__ == "__main__":
