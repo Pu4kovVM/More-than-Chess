@@ -1,19 +1,19 @@
 # More than Chess
 
-A minimal Python web service that serves a welcome message and a health-check endpoint. The project includes Dockerized deployment configs for staging and production and a Woodpecker CI pipeline.
+A minimal Python web service that serves a welcome message and a health-check endpoint. It includes Docker-based deployment configs for staging/production and a Woodpecker CI pipeline.
 
 ## Tech Stack
 
 - **Language:** Python 3.11
-- **Runtime:** Standard library (`http.server`)
+- **Runtime:** Python standard library (`http.server`)
 - **Containerization:** Docker
 - **Orchestration:** Docker Compose
 - **CI/CD:** Woodpecker CI
 
 ## Endpoints
 
-- `GET /` — Returns `Welcome to More than Chess!`
-- `GET /health` — Returns `More than Chess is healthy and running!` (HTTP 200)
+- `GET /` - Returns `Welcome to More than Chess!`
+- `GET /health` - Returns `More than Chess is healthy and running!` (HTTP 200)
 
 ## Run Locally (Python)
 
@@ -55,8 +55,6 @@ docker compose -f docker-compose.production.yml up -d --build
 - Container: `more_than_chess_production`
 
 ## Tests
-
-Run the unit test:
 
 ```bash
 python test_unit.py
