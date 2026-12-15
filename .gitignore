@@ -1,21 +1,3 @@
 __pycache__/
 *.pyc
 .env
-
-# Python
-venv/
-.venv/
-*.egg-info/
-dist/
-build/
-.pytest_cache/
-.mypy_cache/
-.ruff_cache/
-*.log
-
-# Docker
-.dockerignore
-docker-compose.override.yml
-
-# VS Code
-.vscode/
