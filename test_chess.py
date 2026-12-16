@@ -211,35 +211,168 @@ class TestChessLogic(unittest.TestCase):
         self.assertEqual(restored.pending_replacements, state.pending_replacements)
         self.assertEqual(restored.used_ability_slot, state.used_ability_slot)
 
+    def test_castling_queenside(self):
+        b = Board()
+        b.set(*alg_to_sq("e1"), Piece(WHITE, "K"))
+        b.set(*alg_to_sq("a1"), Piece(WHITE, "R"))
+        b.set(*alg_to_sq("e8"), Piece(BLACK, "K"))
+        b.turn = WHITE
+        b.castling_rights = {"K": False, "Q": True, "k": False, "q": False}
+        moves = b.legal_moves_from_square(*alg_to_sq("e1"))
+        self.assertIn("c1", {sq_to_alg(*m.end) for m in moves})
+        b.move("e1", "c1")
+        self.assertEqual(b.get(*alg_to_sq("c1")).kind, "K")
+        self.assertEqual(b.get(*alg_to_sq("d1")).kind, "R")
+        self.assertIsNone(b.get(*alg_to_sq("a1")))
+
+    def test_castling_not_allowed_if_king_moved(self):
+        b = Board()
+        b.set(*alg_to_sq("e1"), Piece(WHITE, "K"))
+        b.set(*alg_to_sq("h1"), Piece(WHITE, "R"))
+        b.set(*alg_to_sq("e8"), Piece(BLACK, "K"))
+        b.turn = WHITE
+        b.castling_rights = {"K": True, "Q": False, "k": False, "q": False}
+        b.move("e1", "f1")
+        b.move("e8", "d8")
+        b.move("f1", "e1")
+        b.move("d8", "e8")
+        # rights cleared by king move
+        targets = {sq_to_alg(*m.end) for m in b.legal_moves_from_square(*alg_to_sq("e1"))}
+        self.assertNotIn("g1", targets)
+
+    def test_castling_not_allowed_if_rook_moved(self):
+        b = Board()
+        b.set(*alg_to_sq("e1"), Piece(WHITE, "K"))
+        b.set(*alg_to_sq("h1"), Piece(WHITE, "R"))
+        b.set(*alg_to_sq("e8"), Piece(BLACK, "K"))
+        b.turn = WHITE
+        b.castling_rights = {"K": True, "Q": False, "k": False, "q": False}
+        b.move("h1", "h2")
+        b.move("e8", "d8")
+        b.move("h2", "h1")
+        b.move("d8", "e8")
+        targets = {sq_to_alg(*m.end) for m in b.legal_moves_from_square(*alg_to_sq("e1"))}
+        self.assertNotIn("g1", targets)
+
+    def test_castling_not_allowed_through_check(self):
+        b = Board()
+        b.set(*alg_to_sq("e1"), Piece(WHITE, "K"))
+        b.set(*alg_to_sq("h1"), Piece(WHITE, "R"))
+        b.set(*alg_to_sq("f8"), Piece(BLACK, "R"))  # attacks f1 square
+        b.set(*alg_to_sq("a8"), Piece(BLACK, "K"))
+        b.turn = WHITE
+        b.castling_rights = {"K": True, "Q": False, "k": False, "q": False}
+        targets = {sq_to_alg(*m.end) for m in b.legal_moves_from_square(*alg_to_sq("e1"))}
+        self.assertNotIn("g1", targets)
+
+    def test_castling_not_allowed_when_squares_occupied(self):
+        b = Board()
+        b.set(*alg_to_sq("e1"), Piece(WHITE, "K"))
+        b.set(*alg_to_sq("h1"), Piece(WHITE, "R"))
+        b.set(*alg_to_sq("g1"), Piece(WHITE, "N"))  # blocks
+        b.set(*alg_to_sq("e8"), Piece(BLACK, "K"))
+        b.turn = WHITE
+        b.castling_rights = {"K": True, "Q": False, "k": False, "q": False}
+        targets = {sq_to_alg(*m.end) for m in b.legal_moves_from_square(*alg_to_sq("e1"))}
+        self.assertNotIn("g1", targets)
+
+    def test_en_passant_only_next_move(self):
+        b = Board.initial()
+        b.move("e2", "e4")
+        b.move("a7", "a6")
+        b.move("e4", "e5")
+        b.move("d7", "d5")  # enables en passant
+        # white makes another move instead
+        b.move("a2", "a3")
+        b.move("a6", "a5")
+        moves = b.legal_moves_from_square(*alg_to_sq("e5"))
+        targets = {sq_to_alg(*m.end) for m in moves}
+        self.assertNotIn("d6", targets)
+
+    def test_en_passant_capture_removes_pawn_and_places_attacker(self):
+        b = Board.initial()
+        b.move("e2", "e4")
+        b.move("h7", "h6")
+        b.move("e4", "e5")
+        b.move("d7", "d5")
+        b.move("e5", "d6")
+        self.assertIsNone(b.get(*alg_to_sq("d5")))
+        self.assertEqual(b.get(*alg_to_sq("d6")).color, WHITE)
+        self.assertEqual(b.get(*alg_to_sq("d6")).kind, "P")
+
+    def test_promotion_choices(self):
+        for promo in ("Q", "R", "B", "N"):
+            b = Board()
+            b.set(*alg_to_sq("e7"), Piece(WHITE, "P"))
+            b.set(*alg_to_sq("e1"), Piece(WHITE, "K"))
+            b.set(*alg_to_sq("a8"), Piece(BLACK, "K"))
+            b.turn = WHITE
+            b.castling_rights = {"K": False, "Q": False, "k": False, "q": False}
+            b.move("e7", "e8", promotion=promo)
+            self.assertEqual(b.get(*alg_to_sq("e8")).kind, promo)
+            self.assertEqual(b.get(*alg_to_sq("e8")).color, WHITE)
+
+    def test_move_leaving_king_in_check_rejected(self):
+        b = Board()
+        b.set(*alg_to_sq("e1"), Piece(WHITE, "K"))
+        b.set(*alg_to_sq("e2"), Piece(WHITE, "R"))
+        b.set(*alg_to_sq("e8"), Piece(BLACK, "R"))
+        b.set(*alg_to_sq("a8"), Piece(BLACK, "K"))
+        b.turn = WHITE
+        b.castling_rights = {"K": False, "Q": False, "k": False, "q": False}
+        # moving rook away exposes king on e-file
+        with self.assertRaises(ValueError):
+            b.move("e2", "a2")
+
+    def test_checkmate_game_result(self):
+        b = Board.initial()
+        b.move("f2", "f3")
+        b.move("e7", "e5")
+        b.move("g2", "g4")
+        b.move("d8", "h4")
+        self.assertTrue(b.is_checkmate(WHITE))
+        self.assertEqual(b.game_result(), "black_wins")
+        self.assertIn("Checkmate", b.status_text())
+
+    def test_stalemate_game_result_draw(self):
+        b = Board()
+        b.set(*alg_to_sq("a8"), Piece(BLACK, "K"))
+        b.set(*alg_to_sq("c7"), Piece(WHITE, "K"))
+        b.set(*alg_to_sq("b6"), Piece(WHITE, "Q"))
+        b.turn = BLACK
+        b.castling_rights = {"K": False, "Q": False, "k": False, "q": False}
+        self.assertTrue(b.is_stalemate(BLACK))
+        self.assertEqual(b.game_result(), "stalemate")
+        self.assertIn("Stalemate", b.status_text())
+
+    def test_serialization_restore_after_crash_like_flow(self):
+        b = Board.initial()
+        b.move("e2", "e4")
+        b.move("e7", "e5")
+        b.move("g1", "f3")
+        snapshot = b.to_dict()
+        with tempfile.TemporaryDirectory() as td:
+            path = os.path.join(td, "crash_save.json")
+            with open(path, "w", encoding="utf-8") as f:
+                json.dump(snapshot, f, ensure_ascii=False)
+            # mutate in-memory state as if game continued then crashed
+            b.move("b8", "c6")
+            b.move("f1", "c4")
+            self.assertNotEqual(b.to_ascii(), Board.from_dict(snapshot).to_ascii())
+            with open(path, "r", encoding="utf-8") as f:
+                loaded = json.load(f)
+        restored = Board.from_dict(loaded)
+        self.assertEqual(restored.to_dict(), snapshot)
+        self.assertEqual(restored.to_ascii(), Board.from_dict(snapshot).to_ascii())
+        # after e2e4 (white), e7e5 (black), g1f3 (white) it's black's turn
+        self.assertEqual(restored.turn, BLACK)
+        restored.move("b8", "c6")
+        self.assertEqual(restored.get(*alg_to_sq("c6")).kind, "N")
+
 
 if __name__ == "__main__":
     unittest.main()
 
 
-    def test_force_skip_turn_via_match_wrapper(self):
-        engine = AbilityEngine(AbilityManager())
-        state = engine.start_new_game()
-        match = Match(state, engine)
-        state.active_color = WHITE
-        state.turn_phase = "abilities"
-        state.white_hand[0].ability_id = "double_knight_move"
-        engine.begin_ability(state, WHITE, 0)
-        engine.handle_square_click_for_ability(state, *alg_to_sq("g1"))
-        mv1 = engine.move_piece(state, alg_to_sq("g1"), alg_to_sq("f3"))
-        self.assertTrue(mv1["continue_turn"])
-
-        res = match.force_skip_turn("test")
-        self.assertTrue(res["ok"])
-        self.assertEqual(match.current_turn, BLACK)
-        self.assertEqual(state.turn_phase, "abilities")
-        self.assertIsNone(state.double_move_piece[WHITE])
-        self.assertEqual(state.extra_moves_left[WHITE], 0)
-
-    def test_state_contains_both_player_hands_for_opponent_panel(self):
-        engine = AbilityEngine(AbilityManager())
-        state = engine.start_new_game()
-        self.assertEqual(len(state.white_hand), 3)
-        self.assertEqual(len(state.black_hand), 3)
-        # opponent hand is the other side's current 3 abilities (not history)
-        self.assertEqual(len(state.hand_for(BLACK)), 3)
-        self.assertEqual(len(state.hand_for(WHITE)), 3)
+if __name__ == "__main__":
+    unittest.main()

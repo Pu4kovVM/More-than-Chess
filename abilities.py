@@ -868,8 +868,13 @@ class AbilityEngine:
         for c in (WHITE, BLACK):
             if c != ended_color and state.double_move_piece.get(c):
                 state.double_move_piece[c] = None
+        # Emergency skip should always pass turn even if no move was made.
+        if state.board.turn == ended_color:
+            state.board.turn = opposite(ended_color)
+            if ended_color == BLACK:
+                state.board.fullmove_number += 1
         self.finalize_turn(state)
-        state.status_message = f"Forced skip: {self._color_name(ended_color)}'s turn was reset. Phase 1: Abilities — {self._color_name(state.active_color)}."
+        state.status_message = f"Forced skip: {self._color_name(ended_color)}'s turn was reset. Phase 1: Abilities - {self._color_name(state.active_color)}."
         print(f"FORCED TURN SKIP by player {ended_color} at turn {state.board.fullmove_number} ({reason})")
         return {"ok": True, "message": state.status_message}
 

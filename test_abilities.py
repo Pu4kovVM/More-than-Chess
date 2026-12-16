@@ -441,6 +441,191 @@ class TestAbilities(unittest.TestCase):
             mv3 = engine.move_piece(state, alg_to_sq("h8"), alg_to_sq("g8"))
             self.assertTrue(mv3["ok"], ability_id)
 
+    def test_ability_requires_piece_when_missing(self):
+        engine = AbilityEngine(AbilityManager(rng=random.Random(21)))
+        state = engine.start_new_game()
+        b = state.board
+        b.grid = [[None for _ in range(8)] for _ in range(8)]
+        b.set(*alg_to_sq("e1"), Piece(WHITE, "K"))
+        b.set(*alg_to_sq("e8"), Piece(BLACK, "K"))
+        b.turn = WHITE
+        state.active_color = WHITE
+        state.white_hand[0].ability_id = "double_knight_move"
+        res = engine.begin_ability(state, WHITE, 0)
+        self.assertFalse(res["ok"])
+        self.assertIn("knight", res["error"].lower())
+
+    def test_ability_replace_after_use_at_end_of_turn(self):
+        engine = AbilityEngine(AbilityManager(rng=random.Random(22)))
+        state = engine.start_new_game()
+        state.white_hand[0].ability_id = "time_boost_self"
+        old = state.white_hand[0].ability_id
+        res = engine.begin_ability(state, WHITE, 0)
+        self.assertTrue(res["ok"])
+        # still pending replacement until end of turn
+        self.assertIn(0, state.pending_replacements[WHITE])
+        engine.end_ability_phase(state)
+        engine.move_piece(state, alg_to_sq("e2"), alg_to_sq("e4"))
+        self.assertNotEqual(state.white_hand[0].ability_id, old)
+        self.assertEqual(state.pending_replacements[WHITE], [])
+
+    def test_reset_replaces_ability_only_after_end_of_turn(self):
+        engine = AbilityEngine(AbilityManager(rng=random.Random(23)))
+        state = engine.start_new_game()
+        old = state.white_hand[1].ability_id
+        res = engine.reset_ability(state, WHITE, 1)
+        self.assertTrue(res["ok"])
+        self.assertEqual(state.white_hand[1].ability_id, old)
+        self.assertIn(1, state.pending_replacements[WHITE])
+        engine.end_ability_phase(state)
+        engine.move_piece(state, alg_to_sq("e2"), alg_to_sq("e4"))
+        self.assertNotEqual(state.white_hand[1].ability_id, old)
+
+    def test_timer_modifier_doubles_consumption_only_for_next_turn(self):
+        engine = AbilityEngine(AbilityManager(rng=random.Random(24)))
+        state = engine.start_new_game()
+        state.white_hand[0].ability_id = "accelerate_opponent_timer"
+        start_black = state.black_time_sec
+        engine.begin_ability(state, WHITE, 0)
+        engine.end_ability_phase(state)
+        engine.move_piece(state, alg_to_sq("e2"), alg_to_sq("e4"))  # white ends turn
+        self.assertEqual(state.active_color, BLACK)
+        engine.tick(state, 3.0)  # should consume 6s
+        self.assertAlmostEqual(state.black_time_sec, start_black - 6.0, places=5)
+        # end black turn
+        engine.end_ability_phase(state)
+        engine.move_piece(state, alg_to_sq("e7"), alg_to_sq("e5"))
+        # now white turn, black multiplier should be cleared
+        self.assertEqual(state.timer_speed_multiplier[BLACK], 1.0)
+        before = state.black_time_sec
+        engine.tick(state, 3.0)  # ticking on white's turn affects white, not black
+        self.assertAlmostEqual(state.black_time_sec, before, places=5)
+
+    def test_remote_capture_rejects_queen(self):
+        engine = AbilityEngine(AbilityManager(rng=random.Random(25)))
+        state = engine.start_new_game()
+        state.white_hand[0].ability_id = "remote_capture"
+        engine.begin_ability(state, WHITE, 0)
+        res = engine.handle_square_click_for_ability(state, *alg_to_sq("d8"))
+        self.assertFalse(res["ok"])
+        self.assertIsNotNone(state.board.get(*alg_to_sq("d8")))
+        # ability should still be pending (failed target)
+        self.assertEqual(state.pending_ability, "remote_capture")
+
+    def test_force_skip_turn_switches_player_and_resets_phase(self):
+        engine = AbilityEngine(AbilityManager(rng=random.Random(26)))
+        state = engine.start_new_game()
+        b = state.board
+        b.grid = [[None for _ in range(8)] for _ in range(8)]
+        b.set(*alg_to_sq("e1"), Piece(WHITE, "K"))
+        b.set(*alg_to_sq("e8"), Piece(BLACK, "K"))
+        b.set(*alg_to_sq("g1"), Piece(WHITE, "N"))
+        b.turn = WHITE
+        state.active_color = WHITE
+        state.turn_phase = "abilities"
+        state.white_hand[0].ability_id = "double_knight_move"
+        engine.begin_ability(state, WHITE, 0)
+        engine.handle_square_click_for_ability(state, *alg_to_sq("g1"))
+        mv1 = engine.move_piece(state, alg_to_sq("g1"), alg_to_sq("f3"))
+        self.assertTrue(mv1["continue_turn"])
+        self.assertEqual(state.active_color, WHITE)
+
+        out = engine.force_skip_turn(state, reason="stuck")
+        self.assertTrue(out["ok"])
+        self.assertEqual(state.active_color, BLACK)
+        self.assertEqual(state.turn_phase, "abilities")
+        self.assertIsNone(state.pending_ability)
+        self.assertFalse(state.ability_used_this_turn)
+        self.assertFalse(state.reset_used_this_turn)
+        self.assertIsNone(state.double_move_piece[WHITE])
+
+    def test_force_skip_turn_clears_pending_ability_selection(self):
+        engine = AbilityEngine(AbilityManager(rng=random.Random(27)))
+        state = engine.start_new_game()
+        state.white_hand[0].ability_id = "remote_capture"
+        res = engine.begin_ability(state, WHITE, 0)
+        self.assertTrue(res.get("pending"))
+        self.assertIsNotNone(state.pending_ability)
+        out = engine.force_skip_turn(state, reason="cancel")
+        self.assertTrue(out["ok"])
+        self.assertIsNone(state.pending_ability)
+        self.assertIsNone(state.pending_ability_source)
+        self.assertEqual(state.active_color, BLACK)
+
+    def test_apply_ability_effects_for_each_supported_effect_type(self):
+        # Covers representative abilities across all effect types in the pool.
+        cases = [
+            ("time_boost_self", "add_time_self"),
+            ("skip_opponent_turn", "skip_turn"),
+            ("accelerate_opponent_timer", "timer_speed_modifier"),
+            ("remote_capture", "remove_enemy_piece"),
+            ("instant_promote_pawn", "promote_pawn"),
+            ("freeze_piece", "freeze_piece"),
+            ("double_knight_move", "double_piece_move"),
+            ("king_shield", "king_shield"),
+            ("swap_positions", "swap_own_pieces"),
+            ("steal_ability", "steal_ability"),
+            ("bishop_boomerang", "bishop_boomerang_capture"),
+        ]
+        for ability_id, etype in cases:
+            engine = AbilityEngine(AbilityManager(rng=random.Random(100)))
+            state = engine.start_new_game()
+            b = state.board
+            b.grid = [[None for _ in range(8)] for _ in range(8)]
+            b.set(*alg_to_sq("e1"), Piece(WHITE, "K"))
+            b.set(*alg_to_sq("e8"), Piece(BLACK, "K"))
+            b.set(*alg_to_sq("g1"), Piece(WHITE, "N"))
+            b.set(*alg_to_sq("c1"), Piece(WHITE, "B"))
+            b.set(*alg_to_sq("a2"), Piece(WHITE, "P"))
+            b.set(*alg_to_sq("h2"), Piece(WHITE, "R"))
+            b.set(*alg_to_sq("d7"), Piece(BLACK, "P"))
+            b.set(*alg_to_sq("b8"), Piece(BLACK, "N"))
+            b.set(*alg_to_sq("c8"), Piece(BLACK, "B"))
+            b.turn = WHITE
+            state.active_color = WHITE
+            state.turn_phase = "abilities"
+            state.white_hand[0].ability_id = ability_id
+            state.black_hand[0].ability_id = "time_boost_10"
+            self.assertEqual(ABILITY_POOL[ability_id].effectType, etype, ability_id)
+
+            res = engine.begin_ability(state, WHITE, 0)
+            self.assertTrue(res["ok"], ability_id)
+            if res.get("pending"):
+                if etype == "remove_enemy_piece":
+                    out = engine.handle_square_click_for_ability(state, *alg_to_sq("d7"))
+                elif etype == "promote_pawn":
+                    out = engine.handle_square_click_for_ability(state, *alg_to_sq("a2"))
+                elif etype == "freeze_piece":
+                    out = engine.handle_square_click_for_ability(state, *alg_to_sq("b8"))
+                elif etype == "swap_own_pieces":
+                    out = engine.handle_square_click_for_ability(state, *alg_to_sq("h2"))
+                    self.assertTrue(out["pending"], ability_id)
+                    out = engine.handle_square_click_for_ability(state, *alg_to_sq("c1"))
+                elif etype == "double_piece_move":
+                    out = engine.handle_square_click_for_ability(state, *alg_to_sq("g1"))
+                elif etype == "bishop_boomerang_capture":
+                    out = engine.handle_square_click_for_ability(state, *alg_to_sq("c1"))
+                    self.assertTrue(out["pending"], ability_id)
+                    out = engine.handle_square_click_for_ability(state, *alg_to_sq("d7"))  # not diagonal from c1, fallback
+                    if not out["ok"]:
+                        # pick a valid diagonal target (a3 is empty diagonal)
+                        out = engine.handle_square_click_for_ability(state, *alg_to_sq("a3"))
+                else:
+                    out = {"ok": False}
+                self.assertTrue(out["ok"], ability_id)
+            else:
+                # instant effect
+                if etype == "skip_turn":
+                    self.assertTrue(state.skip_next_turn[BLACK], ability_id)
+                elif etype == "timer_speed_modifier":
+                    self.assertEqual(state.timer_speed_multiplier[BLACK], 2.0, ability_id)
+                elif etype == "add_time_self":
+                    self.assertGreater(state.white_time_sec, 600.0, ability_id)
+                elif etype == "king_shield":
+                    self.assertEqual(state.king_shield_turns_left[WHITE], 1, ability_id)
+                elif etype == "steal_ability":
+                    self.assertEqual(len(state.white_hand), 3, ability_id)
+
 
 if __name__ == "__main__":
     unittest.main()
