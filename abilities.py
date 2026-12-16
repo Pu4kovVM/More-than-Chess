@@ -1,3 +1,4 @@
+# -*- coding: utf-8 -*-
 """Ability system for More than Chess.
 
 Data-driven ability definitions and game/turn integration.

@@ -1,3 +1,4 @@
+# -*- coding: utf-8 -*-
 """Tkinter GUI for More than Chess."""
 
 from __future__ import annotations
@@ -368,7 +369,7 @@ class ChessGUI:
         self.white_timer_label = tk.Label(
             timers,
             textvariable=self.white_timer_var,
-            font=("Consolas", 16, "bold"),
+            font=("Segoe UI", 16, "bold"),
             fg="white",
             bg="#2b2b2b",
             anchor="w",
@@ -377,7 +378,7 @@ class ChessGUI:
         self.black_timer_label = tk.Label(
             timers,
             textvariable=self.black_timer_var,
-            font=("Consolas", 16, "bold"),
+            font=("Segoe UI", 16, "bold"),
             fg="white",
             bg="#2b2b2b",
             anchor="w",
@@ -490,13 +491,13 @@ class ChessGUI:
 
         btn_row = tk.Frame(controls, bg="#2b2b2b")
         btn_row.pack(fill=tk.X, pady=2)
-        tk.Button(btn_row, text="????? ??????", command=self.new_game, bg="#3f5a3f", fg="white").pack(
+        tk.Button(btn_row, text="Новая партия", command=self.new_game, bg="#3f5a3f", fg="white").pack(
             side=tk.LEFT, fill=tk.X, expand=True, padx=(0, 2)
         )
-        tk.Button(btn_row, text="????????? ??????", command=self.save_game, bg="#3f4f5a", fg="white").pack(
+        tk.Button(btn_row, text="Сохранить партию", command=self.save_game, bg="#3f4f5a", fg="white").pack(
             side=tk.LEFT, fill=tk.X, expand=True, padx=2
         )
-        tk.Button(btn_row, text="????????? ??????", command=self.load_game, bg="#3f4f5a", fg="white").pack(
+        tk.Button(btn_row, text="Загрузить партию", command=self.load_game, bg="#3f4f5a", fg="white").pack(
             side=tk.LEFT, fill=tk.X, expand=True, padx=(2, 0)
         )
         tk.Button(controls, text="Справочник (F1)", command=self.open_reference_window, bg="#4a4f6a", fg="white").pack(
@@ -582,16 +583,16 @@ class ChessGUI:
         except Exception:
             return
         resume = messagebox.askyesno(
-            "??????????? ??????",
-            "??????? ??????????? ??????. ?????????? ???????",
+            "Незавершённая партия",
+            "Найдена незавершённая партия. Продолжить партию?",
             parent=self.root,
         )
         if resume:
             try:
                 self._apply_loaded_data(data)
-                self.state.status_message = f"?????? ?????????? ?? {self.save_path}"
+                self.state.status_message = f"Партия загружена из {self.save_path}"
             except Exception:
-                messagebox.showerror("????????", "?? ??????? ????????? ??????????? ??????.", parent=self.root)
+                messagebox.showerror("Ошибка", "Не удалось загрузить сохранённую партию.", parent=self.root)
                 try:
                     os.remove(self.save_path)
                 except Exception:
@@ -1192,26 +1193,26 @@ class ChessGUI:
                 json.dump(data, f, ensure_ascii=False, indent=2)
             os.replace(tmp_path, self.save_path)
             if not silent:
-                self.state.status_message = f"?????? ?????????: {self.save_path}"
+                self.state.status_message = f"Партия сохранена: {self.save_path}"
                 self.draw()
             return True
         except Exception as e:
             if not silent:
-                messagebox.showerror("??????????", f"?? ??????? ?????????: {e}")
+                messagebox.showerror("Сохранение", f"Не удалось сохранить: {e}")
             return False
 
     def load_game(self) -> None:
         if not os.path.exists(self.save_path):
-            messagebox.showinfo("????????", f"???? ?????????? ?? ??????: {self.save_path}")
+            messagebox.showinfo("Загрузка", f"Файл сохранения не найден: {self.save_path}")
             return
         try:
             with open(self.save_path, "r", encoding="utf-8") as f:
                 data = json.load(f)
             self._apply_loaded_data(data)
-            self.state.status_message = f"?????? ?????????: {self.save_path}"
+            self.state.status_message = f"Партия загружена: {self.save_path}"
             self.draw()
         except Exception as e:
-            messagebox.showerror("????????", f"?? ??????? ?????????: {e}")
+            messagebox.showerror("Загрузка", f"Не удалось загрузить: {e}")
 
 
     def _on_close(self) -> None:
@@ -1229,5 +1230,6 @@ class ChessGUI:
 
 def run_gui() -> None:
     root = tk.Tk()
+    root.option_add('*Font', ('Segoe UI', 10))
     ChessGUI(root)
     root.mainloop()

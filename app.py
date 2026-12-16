@@ -1,4 +1,5 @@
-﻿"""Entry point for More than Chess.
+# -*- coding: utf-8 -*-
+"""Entry point for More than Chess.
 
 Starts an HTTP health-check server on port 80 in a background thread,
 then launches the Tkinter GUI (hot-seat chess with abilities).

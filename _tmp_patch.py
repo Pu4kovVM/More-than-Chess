@@ -1,4 +1,5 @@
-﻿from pathlib import Path
+# -*- coding: utf-8 -*-
+from pathlib import Path
 p=Path('test_abilities.py')
 t=p.read_text(encoding='utf-8')
 old='''    def test_double_move_force_skip_resets_stuck_state(self):

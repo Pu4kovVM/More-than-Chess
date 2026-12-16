@@ -1,3 +1,4 @@
+# -*- coding: utf-8 -*-
 """Chess rules and board logic for More than Chess.
 
 Board coordinates use (row, col) with row 0 at the top (black back rank, rank 8)

@@ -1,0 +1,261 @@
+{
+  "board": {
+    "board": [
+      [
+        {
+          "color": "black",
+          "kind": "K"
+        },
+        {
+          "color": "black",
+          "kind": "N"
+        },
+        {
+          "color": "black",
+          "kind": "B"
+        },
+        {
+          "color": "black",
+          "kind": "Q"
+        },
+        {
+          "color": "black",
+          "kind": "R"
+        },
+        {
+          "color": "black",
+          "kind": "B"
+        },
+        null,
+        {
+          "color": "black",
+          "kind": "R"
+        }
+      ],
+      [
+        {
+          "color": "black",
+          "kind": "P"
+        },
+        {
+          "color": "black",
+          "kind": "P"
+        },
+        {
+          "color": "white",
+          "kind": "Q"
+        },
+        {
+          "color": "black",
+          "kind": "P"
+        },
+        {
+          "color": "black",
+          "kind": "P"
+        },
+        null,
+        null,
+        {
+          "color": "black",
+          "kind": "P"
+        }
+      ],
+      [
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      [
+        null,
+        null,
+        null,
+        null,
+        null,
+        {
+          "color": "black",
+          "kind": "P"
+        },
+        {
+          "color": "black",
+          "kind": "P"
+        },
+        null
+      ],
+      [
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        {
+          "color": "white",
+          "kind": "P"
+        },
+        null
+      ],
+      [
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      [
+        {
+          "color": "white",
+          "kind": "P"
+        },
+        {
+          "color": "white",
+          "kind": "P"
+        },
+        {
+          "color": "white",
+          "kind": "P"
+        },
+        {
+          "color": "white",
+          "kind": "P"
+        },
+        {
+          "color": "white",
+          "kind": "P"
+        },
+        null,
+        null,
+        {
+          "color": "white",
+          "kind": "P"
+        }
+      ],
+      [
+        {
+          "color": "white",
+          "kind": "R"
+        },
+        {
+          "color": "white",
+          "kind": "N"
+        },
+        {
+          "color": "white",
+          "kind": "B"
+        },
+        {
+          "color": "white",
+          "kind": "Q"
+        },
+        {
+          "color": "white",
+          "kind": "K"
+        },
+        {
+          "color": "white",
+          "kind": "B"
+        },
+        null,
+        {
+          "color": "white",
+          "kind": "R"
+        }
+      ]
+    ],
+    "turn": "white",
+    "castling_rights": {
+      "K": true,
+      "Q": true,
+      "k": true,
+      "q": true
+    },
+    "en_passant": [
+      2,
+      5
+    ],
+    "halfmove_clock": 0,
+    "fullmove_number": 4
+  },
+  "white_time_sec": 537.3579999999995,
+  "black_time_sec": 521.1289999999982,
+  "active_color": "white",
+  "white_hand": [
+    {
+      "ability_id": "remove_enemy_rook"
+    },
+    {
+      "ability_id": "freeze_piece"
+    },
+    {
+      "ability_id": "time_boost_10"
+    }
+  ],
+  "black_hand": [
+    {
+      "ability_id": "double_rook_move_2"
+    },
+    {
+      "ability_id": "promote_to_bishop"
+    },
+    {
+      "ability_id": "double_rook_move"
+    }
+  ],
+  "reset_used_this_turn": false,
+  "ability_used_this_turn": true,
+  "skip_next_turn": {
+    "white": false,
+    "black": false
+  },
+  "timer_speed_multiplier": {
+    "white": 1.0,
+    "black": 1.0
+  },
+  "timer_speed_turns_left": {
+    "white": 0,
+    "black": 0
+  },
+  "frozen_squares": {
+    "white": [],
+    "black": []
+  },
+  "king_shield_turns_left": {
+    "white": 0,
+    "black": 0
+  },
+  "extra_moves_left": {
+    "white": 0,
+    "black": 0
+  },
+  "double_move_piece": {
+    "white": null,
+    "black": null
+  },
+  "game_over": false,
+  "winner": null,
+  "status_message": "White gained 10 seconds. End phase to continue.",
+  "turn_phase": "abilities",
+  "pending_replacements": {
+    "white": [
+      2
+    ],
+    "black": []
+  },
+  "used_ability_slot": {
+    "white": 2,
+    "black": null
+  },
+  "reset_ability_slot": {
+    "white": null,
+    "black": null
+  },
+  "save_version": 1,
+  "saved_at": 1797391284.7089643
+}
