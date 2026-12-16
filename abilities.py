@@ -133,6 +133,10 @@ class GameState:
     game_over: bool = False
     winner: str | None = None
     status_message: str = "White to move."
+    turn_phase: str = "abilities"  # "abilities" (Phase 1) or "move" (Phase 2)
+    pending_replacements: dict[str, list[int]] = field(default_factory=lambda: {WHITE: [], BLACK: []})
+    used_ability_slot: dict[str, int | None] = field(default_factory=lambda: {WHITE: None, BLACK: None})
+    reset_ability_slot: dict[str, int | None] = field(default_factory=lambda: {WHITE: None, BLACK: None})
 
     def hand_for(self, color: str) -> list[AbilityInstance]:
         return self.white_hand if color == WHITE else self.black_hand
@@ -166,6 +170,10 @@ class GameState:
             "game_over": self.game_over,
             "winner": self.winner,
             "status_message": self.status_message,
+            "turn_phase": self.turn_phase,
+            "pending_replacements": {k: list(v) for k, v in self.pending_replacements.items()},
+            "used_ability_slot": dict(self.used_ability_slot),
+            "reset_ability_slot": dict(self.reset_ability_slot),
         }
 
     @classmethod
@@ -189,6 +197,13 @@ class GameState:
         gs.game_over = bool(data.get("game_over", False))
         gs.winner = data.get("winner")
         gs.status_message = data.get("status_message", "")
+        gs.turn_phase = data.get("turn_phase", "abilities")
+        pr = data.get("pending_replacements", {})
+        gs.pending_replacements = {WHITE: list(pr.get(WHITE, [])), BLACK: list(pr.get(BLACK, []))}
+        uas = data.get("used_ability_slot", {})
+        ras = data.get("reset_ability_slot", {})
+        gs.used_ability_slot = {WHITE: uas.get(WHITE), BLACK: uas.get(BLACK)}
+        gs.reset_ability_slot = {WHITE: ras.get(WHITE), BLACK: ras.get(BLACK)}
         return gs
 
 
@@ -201,7 +216,8 @@ class AbilityEngine:
         state.white_hand = self.manager.deal_hand(3)
         state.black_hand = self.manager.deal_hand(3, exclude={a.ability_id for a in state.white_hand})
         state.active_color = state.board.turn
-        state.status_message = "White to move."
+        state.turn_phase = "abilities"
+        state.status_message = "Phase 1: Abilities — White may use or reset one ability, or end phase."
         return state
 
     def can_use_ability(self, state: GameState, color: str, hand_index: int) -> tuple[bool, str]:
@@ -209,13 +225,19 @@ class AbilityEngine:
             return False, "Game is over"
         if color != state.active_color:
             return False, "Not your turn"
+        if state.turn_phase != "abilities":
+            return False, "Abilities can only be used in Phase 1"
         if state.ability_used_this_turn:
             return False, "Ability already used this turn"
+        if state.reset_used_this_turn:
+            return False, "Reset already used this turn"
         if state.pending_ability is not None:
             return False, "Finish or cancel pending ability first"
         hand = state.hand_for(color)
         if not (0 <= hand_index < len(hand)):
             return False, "Invalid ability"
+        if state.used_ability_slot.get(color) == hand_index or state.reset_ability_slot.get(color) == hand_index:
+            return False, "This ability was already used/reset this turn"
         ability = ABILITY_POOL.get(hand[hand_index].ability_id)
         if not ability:
             return False, "Unknown ability"
@@ -271,34 +293,34 @@ class AbilityEngine:
             state.timer_speed_multiplier[opp] = mult
             state.timer_speed_turns_left[opp] = max(state.timer_speed_turns_left[opp], turns)
             self._consume_ability(state, color, hand_index)
-            state.status_message = f"{self._color_name(color)} sped up opponent timer x{int(mult) if mult.is_integer() else mult} for next turn."
+            state.status_message = f"{self._color_name(color)} sped up opponent timer x{int(mult) if mult.is_integer() else mult} for next turn. End phase or continue as allowed."
             return {"ok": True, "applied": True, "message": state.status_message, "ability": ability.to_dict()}
 
         if et == "skip_turn":
             opp = opposite(color)
             state.skip_next_turn[opp] = True
             self._consume_ability(state, color, hand_index)
-            state.status_message = f"{self._color_name(color)} will skip opponent's next turn."
+            state.status_message = f"{self._color_name(color)} will skip opponent's next turn. End phase to continue."
             return {"ok": True, "applied": True, "message": state.status_message, "ability": ability.to_dict()}
 
         if et == "king_shield":
             turns = int(ability.effectParams.get("turns", 1))
             state.king_shield_turns_left[color] = max(state.king_shield_turns_left[color], turns)
             self._consume_ability(state, color, hand_index)
-            state.status_message = f"{self._color_name(color)} activated king shield for 1 turn."
+            state.status_message = f"{self._color_name(color)} activated king shield for 1 turn. End phase to continue."
             return {"ok": True, "applied": True, "message": state.status_message, "ability": ability.to_dict()}
 
         if et == "extra_turn":
             state.extra_moves_left[color] += int(ability.effectParams.get("turns", 1))
             self._consume_ability(state, color, hand_index)
-            state.status_message = f"{self._color_name(color)} gained an extra move."
+            state.status_message = f"{self._color_name(color)} gained an extra move. End phase to continue."
             return {"ok": True, "applied": True, "message": state.status_message, "ability": ability.to_dict()}
 
         if et == "add_time_self":
             secs = float(ability.effectParams.get("seconds", 30))
             state.set_time_for(color, state.time_for(color) + secs)
             self._consume_ability(state, color, hand_index)
-            state.status_message = f"{self._color_name(color)} gained {int(secs)} seconds."
+            state.status_message = f"{self._color_name(color)} gained {int(secs)} seconds. End phase to continue."
             return {"ok": True, "applied": True, "message": state.status_message, "ability": ability.to_dict()}
 
         if et == "steal_ability":
@@ -308,17 +330,16 @@ class AbilityEngine:
                 return {"ok": False, "error": "Opponent has no abilities to steal"}
             steal_idx = self.manager.rng.randrange(len(opp_hand))
             stolen = opp_hand.pop(steal_idx)
-            # give stolen to player, then refill opponent hand back to 3
             hand = state.hand_for(color)
             hand[hand_index] = stolen
-            # replace stolen slot for opponent
             replacement = self.manager._draw_id(exclude={a.ability_id for a in opp_hand} | {a.ability_id for a in hand})
             if replacement:
                 opp_hand.insert(min(steal_idx, len(opp_hand)), AbilityInstance(replacement))
             state.ability_used_this_turn = True
+            state.used_ability_slot[color] = hand_index
             state.pending_ability = None
             state.pending_ability_source = None
-            state.status_message = f"{self._color_name(color)} stole an ability: {ABILITY_POOL[stolen.ability_id].name}."
+            state.status_message = f"{self._color_name(color)} stole an ability: {ABILITY_POOL[stolen.ability_id].name}. End phase to continue."
             return {"ok": True, "applied": True, "message": state.status_message, "ability": ability.to_dict()}
 
         # Targeted / multi-step abilities
@@ -518,9 +539,11 @@ class AbilityEngine:
             board.castling_rights["k"] = False
 
     def _consume_ability(self, state: GameState, color: str, hand_index: int) -> None:
-        hand = state.hand_for(color)
-        self.manager.replace_in_hand(hand, hand_index)
+        # Per spec: used/discarded ability is replaced only at end of turn (after Phase 2).
         state.ability_used_this_turn = True
+        state.used_ability_slot[color] = hand_index
+        if hand_index not in state.pending_replacements[color]:
+            state.pending_replacements[color].append(hand_index)
         state.pending_ability = None
         state.pending_ability_source = None
 
@@ -530,16 +553,25 @@ class AbilityEngine:
             return {"ok": False, "error": "Game is over"}
         if color != state.active_color:
             return {"ok": False, "error": "Not your turn"}
+        if state.turn_phase != "abilities":
+            return {"ok": False, "error": "Reset is only available in Phase 1"}
         if state.reset_used_this_turn:
             return {"ok": False, "error": "Reset already used this turn"}
+        if state.ability_used_this_turn:
+            return {"ok": False, "error": "Ability already used this turn"}
         if state.pending_ability is not None:
             return {"ok": False, "error": "Finish or cancel pending ability first"}
         hand = state.hand_for(color)
         if not (0 <= hand_index < len(hand)):
             return {"ok": False, "error": "Invalid ability"}
-        self.manager.reset_ability(hand, hand_index)
+        if state.used_ability_slot.get(color) == hand_index or state.reset_ability_slot.get(color) == hand_index:
+            return {"ok": False, "error": "This ability was already used/reset this turn"}
+        # Per spec: discard without effect now, replace at end of turn.
         state.reset_used_this_turn = True
-        state.status_message = f"{self._color_name(color)} rerolled an ability."
+        state.reset_ability_slot[color] = hand_index
+        if hand_index not in state.pending_replacements[color]:
+            state.pending_replacements[color].append(hand_index)
+        state.status_message = f"{self._color_name(color)} discarded an ability (replacement at end of turn). End phase to continue."
         return {"ok": True, "message": state.status_message}
 
     def legal_moves_for_square(self, state: GameState, row: int, col: int) -> list:
@@ -587,11 +619,24 @@ class AbilityEngine:
                 return True
         return False
 
+    def end_ability_phase(self, state: GameState) -> dict:
+        if state.game_over:
+            return {"ok": False, "error": "Game is over"}
+        if state.turn_phase != "abilities":
+            return {"ok": False, "error": "Not in ability phase"}
+        if state.pending_ability:
+            return {"ok": False, "error": "Finish or cancel pending ability first"}
+        state.turn_phase = "move"
+        state.status_message = f"Phase 2: Move — {self._color_name(state.active_color)} must move a piece."
+        return {"ok": True, "message": state.status_message}
+
     def move_piece(self, state: GameState, start: tuple[int, int], end: tuple[int, int], promotion: str | None = "Q") -> dict:
         if state.game_over:
             return {"ok": False, "error": "Game is over"}
         if state.pending_ability:
             return {"ok": False, "error": "Finish or cancel pending ability first"}
+        if state.turn_phase == "abilities" and not state.double_move_piece.get(state.active_color):
+            return {"ok": False, "error": "End ability phase before moving"}
         board = state.board
         color = state.active_color
         piece = board.get(start[0], start[1])
@@ -673,6 +718,9 @@ class AbilityEngine:
         board = state.board
         ended_color = state.active_color
 
+        # Replace used/reset abilities at end of turn (after Phase 2), per spec.
+        self._apply_pending_replacements(state, ended_color)
+
         # Ended player's turn-based effects expire when their turn ends.
         if state.king_shield_turns_left.get(ended_color, 0) > 0:
             state.king_shield_turns_left[ended_color] -= 1
@@ -691,6 +739,9 @@ class AbilityEngine:
         state.pending_ability_source = None
         state.selected_square = None
         state.double_move_piece[ended_color] = None
+        state.used_ability_slot[ended_color] = None
+        state.reset_ability_slot[ended_color] = None
+        state.turn_phase = "abilities"
 
         # If next player must skip their turn, bounce back.
         if state.skip_next_turn.get(state.active_color, False):
@@ -704,13 +755,27 @@ class AbilityEngine:
             if state.king_shield_turns_left.get(skipped, 0) > 0:
                 state.king_shield_turns_left[skipped] -= 1
             self._decrement_frozen_for_color(state, skipped)
+            self._apply_pending_replacements(state, skipped)  # skipped turn still ends; no replacements expected but safe
             board.turn = opposite(board.turn)
             state.active_color = board.turn
-            state.status_message = f"{self._color_name(skipped)}'s turn was skipped. {self._color_name(state.active_color)} to move."
+            state.turn_phase = "abilities"
+            state.status_message = f"{self._color_name(skipped)}'s turn was skipped. Phase 1: Abilities — {self._color_name(state.active_color)}."
         else:
-            state.status_message = board.status_text()
+            state.status_message = f"Phase 1: Abilities — {self._color_name(state.active_color)} may use/reset one ability or end phase."
 
         self._update_game_over(state)
+
+    def _apply_pending_replacements(self, state: GameState, color: str) -> None:
+        hand = state.hand_for(color)
+        indices = sorted(set(state.pending_replacements.get(color, [])))
+        for idx in indices:
+            if 0 <= idx < len(hand):
+                # replace this slot, avoid duplicates in hand
+                exclude = {a.ability_id for i, a in enumerate(hand) if i != idx}
+                new_id = self.manager._draw_id(exclude=exclude)
+                if new_id:
+                    hand[idx] = AbilityInstance(ability_id=new_id)
+        state.pending_replacements[color] = []
 
     def _decrement_frozen_for_color(self, state: GameState, color: str) -> None:
         updated = []

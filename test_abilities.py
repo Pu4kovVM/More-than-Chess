@@ -149,6 +149,8 @@ class TestAbilities(unittest.TestCase):
         out = engine.handle_square_click_for_ability(state, *alg_to_sq("d4"))
         self.assertTrue(out["ok"])
         # white moves pawn
+        end_phase = engine.end_ability_phase(state)
+        self.assertTrue(end_phase["ok"])
         state.selected_square = alg_to_sq("a2")
         mv = engine.move_piece(state, alg_to_sq("a2"), alg_to_sq("a3"))
         self.assertTrue(mv["ok"])
