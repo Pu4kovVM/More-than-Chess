@@ -278,14 +278,13 @@ class ChessGUI:
                 name = ability.name if ability else hand[i].ability_id
                 prefix = ""
                 if self.state.pending_ability == hand[i].ability_id:
-                    prefix = "[ВЫБРАНА] "
+                    prefix = "[ВЫБОР] "
                 self.ability_desc_vars[i].set(prefix + name)
-                state = tk.NORMAL
+                state_btn = tk.NORMAL
                 if self.state.game_over or self.state.ability_used_this_turn or self.state.active_color != self.state.board.turn:
-                    # allow showing but disable when used/over; pending ability can be cancelled via button
                     if not (self.state.pending_ability == hand[i].ability_id):
-                        state = tk.DISABLED
-                btn.configure(state=state)
+                        state_btn = tk.DISABLED
+                btn.configure(state=state_btn)
             else:
                 self.ability_desc_vars[i].set("-")
                 btn.configure(state=tk.DISABLED)
@@ -307,11 +306,12 @@ class ChessGUI:
             if not result.get("ok"):
                 self.state.status_message = result.get("error", "Ability action failed")
             else:
-                # For bishop boomerang two-step, keep pending
                 if result.get("pending"):
                     pass
                 else:
-                    # Ability applied (part of turn). Do not switch turn.
+                    # Ability applied; may start double-move mode (selection set)
+                    if result.get("double_move") and self.state.selected_square:
+                        self.legal_targets = [m.end for m in self.engine.legal_moves_for_square(self.state, *self.state.selected_square)]
                     pass
             self.draw()
             return
@@ -322,30 +322,47 @@ class ChessGUI:
 
         if selected is None:
             if piece and piece.color == board.turn:
+                moves = self.engine.legal_moves_for_square(self.state, row, col)
+                if not moves and self.engine._is_frozen(self.state, board.turn, row, col):
+                    self.state.status_message = "This piece is frozen."
+                    self.draw()
+                    return
                 self.state.selected_square = (row, col)
-                self.legal_targets = [m.end for m in board.legal_moves_from_square(row, col, board.turn)]
+                self.legal_targets = [m.end for m in moves]
                 self.state.status_message = f"Selected {sq_to_alg(row, col)}. Choose target."
             else:
                 self.state.status_message = board.status_text()
             self.draw()
             return
 
-        # If clicking same color piece, reselect
+        # If clicking same color piece, reselect (unless double-move lock requires same piece)
         if piece and piece.color == board.turn:
+            dm = self.state.double_move_piece.get(self.state.active_color)
+            if dm and tuple(dm.get("pos", [])) != (row, col):
+                self.state.status_message = "Double-move: continue with the selected piece."
+                self.draw()
+                return
+            moves = self.engine.legal_moves_for_square(self.state, row, col)
+            if not moves and self.engine._is_frozen(self.state, board.turn, row, col):
+                self.state.status_message = "This piece is frozen."
+                self.draw()
+                return
             self.state.selected_square = (row, col)
-            self.legal_targets = [m.end for m in board.legal_moves_from_square(row, col, board.turn)]
+            self.legal_targets = [m.end for m in moves]
             self.state.status_message = f"Selected {sq_to_alg(row, col)}. Choose target."
             self.draw()
             return
 
         # Try move
         if (row, col) in self.legal_targets:
-            try:
-                move = board.move(selected, (row, col), promotion="Q")
-                self.engine.finalize_turn(self.state)
-                # If finalize_turn detected skip, board.turn was adjusted there
-            except Exception as e:
-                self.state.status_message = f"Illegal move: {e}"
+            result = self.engine.move_piece(self.state, selected, (row, col), promotion="Q")
+            if not result.get("ok"):
+                self.state.status_message = result.get("error", "Illegal move")
+            else:
+                if result.get("continue_turn") and self.state.selected_square:
+                    self.legal_targets = [m.end for m in self.engine.legal_moves_for_square(self.state, *self.state.selected_square)]
+                    self.draw()
+                    return
         else:
             self.state.status_message = "Illegal move."
         self.state.selected_square = None
