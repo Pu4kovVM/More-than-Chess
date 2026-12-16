@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import threading
 import time
 import tkinter as tk
 from tkinter import messagebox
@@ -61,7 +62,7 @@ class ToolTip:
 
 
 class ChessGUI:
-    def __init__(self, root: tk.Tk, save_path: str = "saved_game.json") -> None:
+    def __init__(self, root: tk.Tk, save_path: str = "more_than_chess_save.json") -> None:
         self.root = root
         self.save_path = save_path
         self.root.title("More than Chess")
@@ -76,11 +77,18 @@ class ChessGUI:
         self.invalid_square_job: str | None = None
         self.last_action_ms: int = int(time.time() * 1000)
         self.force_skip_btn: tk.Button | None = None
+        self._autosave_job: str | None = None
+        self._autosave_interval_ms: int = 30000
+        self._autosave_lock = threading.Lock()
+        self._autosave_inflight = False
 
         self._build_ui()
         self._bind_events()
+        self._offer_resume_saved_game()
         self.draw()
+        self.root.protocol("WM_DELETE_WINDOW", self._on_close)
         self._schedule_tick()
+        self._schedule_autosave()
 
     def _build_ui(self) -> None:
         self.main = tk.Frame(self.root, bg="#2b2b2b")
@@ -295,13 +303,13 @@ class ChessGUI:
 
         btn_row = tk.Frame(controls, bg="#2b2b2b")
         btn_row.pack(fill=tk.X, pady=2)
-        tk.Button(btn_row, text="Новая игра", command=self.new_game, bg="#3f5a3f", fg="white").pack(
+        tk.Button(btn_row, text="????? ??????", command=self.new_game, bg="#3f5a3f", fg="white").pack(
             side=tk.LEFT, fill=tk.X, expand=True, padx=(0, 2)
         )
-        tk.Button(btn_row, text="Сохранить", command=self.save_game, bg="#3f4f5a", fg="white").pack(
+        tk.Button(btn_row, text="????????? ??????", command=self.save_game, bg="#3f4f5a", fg="white").pack(
             side=tk.LEFT, fill=tk.X, expand=True, padx=2
         )
-        tk.Button(btn_row, text="Загрузить", command=self.load_game, bg="#3f4f5a", fg="white").pack(
+        tk.Button(btn_row, text="????????? ??????", command=self.load_game, bg="#3f4f5a", fg="white").pack(
             side=tk.LEFT, fill=tk.X, expand=True, padx=(2, 0)
         )
 
@@ -338,6 +346,70 @@ class ChessGUI:
     def _schedule_tick(self) -> None:
         self._tick()
         self.root.after(200, self._schedule_tick)
+
+    def _schedule_autosave(self) -> None:
+        if self._autosave_job is not None:
+            try:
+                self.root.after_cancel(self._autosave_job)
+            except Exception:
+                pass
+        self._autosave_job = self.root.after(self._autosave_interval_ms, self._autosave_tick)
+
+    def _autosave_tick(self) -> None:
+        if not self.state.game_over:
+            self._autosave_async()
+        self._schedule_autosave()
+
+    def _autosave_async(self) -> None:
+        with self._autosave_lock:
+            if self._autosave_inflight:
+                return
+            self._autosave_inflight = True
+            data = self._collect_save_data()
+            save_path = self.save_path
+
+        def worker() -> None:
+            try:
+                tmp_path = save_path + ".tmp"
+                with open(tmp_path, "w", encoding="utf-8") as f:
+                    json.dump(data, f, ensure_ascii=False, indent=2)
+                os.replace(tmp_path, save_path)
+            except Exception:
+                pass
+            finally:
+                with self._autosave_lock:
+                    self._autosave_inflight = False
+
+        threading.Thread(target=worker, daemon=True).start()
+
+    def _offer_resume_saved_game(self) -> None:
+        if not os.path.exists(self.save_path):
+            return
+        try:
+            with open(self.save_path, "r", encoding="utf-8") as f:
+                data = json.load(f)
+        except Exception:
+            return
+        resume = messagebox.askyesno(
+            "??????????? ??????",
+            "??????? ??????????? ??????. ?????????? ???????",
+            parent=self.root,
+        )
+        if resume:
+            try:
+                self._apply_loaded_data(data)
+                self.state.status_message = f"?????? ?????????? ?? {self.save_path}"
+            except Exception:
+                messagebox.showerror("????????", "?? ??????? ????????? ??????????? ??????.", parent=self.root)
+                try:
+                    os.remove(self.save_path)
+                except Exception:
+                    pass
+        else:
+            try:
+                os.remove(self.save_path)
+            except Exception:
+                pass
 
     def _mark_action(self) -> None:
         self.last_action_ms = int(time.time() * 1000)
@@ -899,39 +971,70 @@ class ChessGUI:
         self._mark_action()
         self.draw()
 
-    def save_game(self) -> None:
+    def _collect_save_data(self) -> dict:
+        data = self.state.to_dict()
+        data["save_version"] = 1
+        data["saved_at"] = time.time()
+        return data
+
+    def _apply_loaded_data(self, data: dict) -> None:
+        self.state = GameState.from_dict(data)
+        self.engine = AbilityEngine()
+        self.legal_targets = []
+        self.last_tick_ms = None
+        self.invalid_square = None
+        self.state.selected_square = None
+        self.state.pending_ability = None
+        self.state.pending_ability_source = None
+        self.state.active_color = self.state.board.turn
+        if not self.state.status_message:
+            self.state.status_message = self.state.board.status_text()
+        if "turn_phase" not in data:
+            self.state.turn_phase = "abilities"
+        self._mark_action()
+
+    def save_game(self, silent: bool = False) -> bool:
         try:
-            data = self.state.to_dict()
-            with open(self.save_path, "w", encoding="utf-8") as f:
+            data = self._collect_save_data()
+            tmp_path = self.save_path + ".tmp"
+            with open(tmp_path, "w", encoding="utf-8") as f:
                 json.dump(data, f, ensure_ascii=False, indent=2)
-            self.state.status_message = f"Игра сохранена: {self.save_path}"
-            self._mark_action()
-        self.draw()
+            os.replace(tmp_path, self.save_path)
+            if not silent:
+                self.state.status_message = f"?????? ?????????: {self.save_path}"
+                self.draw()
+            return True
         except Exception as e:
-            messagebox.showerror("Сохранение", f"Не удалось сохранить: {e}")
+            if not silent:
+                messagebox.showerror("??????????", f"?? ??????? ?????????: {e}")
+            return False
 
     def load_game(self) -> None:
         if not os.path.exists(self.save_path):
-            messagebox.showinfo("Загрузка", f"Файл сохранения не найден: {self.save_path}")
+            messagebox.showinfo("????????", f"???? ?????????? ?? ??????: {self.save_path}")
             return
         try:
             with open(self.save_path, "r", encoding="utf-8") as f:
                 data = json.load(f)
-            self.state = GameState.from_dict(data)
-            self.engine = AbilityEngine()
-            self.legal_targets = []
-            self.last_tick_ms = None
-            self.invalid_square = None
-            self.state.active_color = self.state.board.turn
-            if not self.state.status_message:
-                self.state.status_message = self.state.board.status_text()
-            if "turn_phase" not in data:
-                self.state.turn_phase = "abilities"
-            self._mark_action()
-        self.draw()
+            self._apply_loaded_data(data)
+            self.state.status_message = f"?????? ?????????: {self.save_path}"
+            self.draw()
         except Exception as e:
-            messagebox.showerror("Загрузка", f"Не удалось загрузить: {e}")
+            messagebox.showerror("????????", f"?? ??????? ?????????: {e}")
 
+
+    def _on_close(self) -> None:
+        # best-effort synchronous save on exit
+        try:
+            self.save_game(silent=True)
+        except Exception:
+            pass
+        if self._autosave_job is not None:
+            try:
+                self.root.after_cancel(self._autosave_job)
+            except Exception:
+                pass
+        self.root.destroy()
 
 def run_gui() -> None:
     root = tk.Tk()

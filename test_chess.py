@@ -1,7 +1,10 @@
+import json
+import os
+import tempfile
 import unittest
 
 from chess_logic import Board, Piece, WHITE, BLACK, alg_to_sq, sq_to_alg, Match
-from abilities import AbilityEngine, AbilityManager
+from abilities import AbilityEngine, AbilityManager, GameState
 
 
 class TestChessLogic(unittest.TestCase):
@@ -159,6 +162,54 @@ class TestChessLogic(unittest.TestCase):
         self.assertEqual(b2.turn, b.turn)
         self.assertEqual(b2.to_ascii(), b.to_ascii())
         self.assertEqual(b2.castling_rights, b.castling_rights)
+
+    def test_full_game_state_serialization_roundtrip(self):
+        engine = AbilityEngine(AbilityManager())
+        state = engine.start_new_game()
+        # mutate state to cover more fields than initial position
+        state.white_time_sec = 123.5
+        state.black_time_sec = 456.0
+        state.turn_phase = "move"
+        state.reset_used_this_turn = False
+        state.ability_used_this_turn = True
+        state.pending_replacements[WHITE] = [0]
+        state.used_ability_slot[WHITE] = 0
+        state.skip_next_turn[BLACK] = True
+        state.timer_speed_multiplier[BLACK] = 2.0
+        state.timer_speed_turns_left[BLACK] = 1
+        state.frozen_squares[BLACK] = [{"pos": [1, 4], "turns_left": 1}]
+        state.king_shield_turns_left[WHITE] = 1
+        state.extra_moves_left[WHITE] = 0
+        state.double_move_piece[WHITE] = {"pos": [6, 4], "pieceType": "P", "moves_left": 1}
+        state.status_message = "Test status"
+        state.board.move("e2", "e4")
+        state.active_color = state.board.turn
+
+        data = state.to_dict()
+        with tempfile.TemporaryDirectory() as td:
+            path = os.path.join(td, "save.json")
+            with open(path, "w", encoding="utf-8") as f:
+                json.dump(data, f, ensure_ascii=False)
+            with open(path, "r", encoding="utf-8") as f:
+                loaded = json.load(f)
+        restored = GameState.from_dict(loaded)
+
+        self.assertEqual(restored.to_dict(), data)
+        self.assertEqual(restored.board.to_ascii(), state.board.to_ascii())
+        self.assertEqual(restored.active_color, state.active_color)
+        self.assertEqual(restored.turn_phase, state.turn_phase)
+        self.assertEqual([a.ability_id for a in restored.white_hand], [a.ability_id for a in state.white_hand])
+        self.assertEqual([a.ability_id for a in restored.black_hand], [a.ability_id for a in state.black_hand])
+        self.assertEqual(restored.white_time_sec, state.white_time_sec)
+        self.assertEqual(restored.black_time_sec, state.black_time_sec)
+        self.assertEqual(restored.skip_next_turn, state.skip_next_turn)
+        self.assertEqual(restored.timer_speed_multiplier, state.timer_speed_multiplier)
+        self.assertEqual(restored.timer_speed_turns_left, state.timer_speed_turns_left)
+        self.assertEqual(restored.frozen_squares, state.frozen_squares)
+        self.assertEqual(restored.king_shield_turns_left, state.king_shield_turns_left)
+        self.assertEqual(restored.double_move_piece, state.double_move_piece)
+        self.assertEqual(restored.pending_replacements, state.pending_replacements)
+        self.assertEqual(restored.used_ability_slot, state.used_ability_slot)
 
 
 if __name__ == "__main__":
