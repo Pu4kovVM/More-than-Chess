@@ -10,7 +10,7 @@ import tkinter as tk
 from tkinter import messagebox
 
 from chess_logic import WHITE, BLACK, sq_to_alg
-from abilities import AbilityEngine, GameState, ABILITY_POOL
+from abilities import AbilityEngine, GameState, ABILITY_POOL, ABILITY_DEFINITIONS
 
 BOARD_SIZE = 8
 SQUARE_SIZE = 72
@@ -81,7 +81,12 @@ class ChessGUI:
         self._autosave_interval_ms: int = 30000
         self._autosave_lock = threading.Lock()
         self._autosave_inflight = False
+        self.reference_window: tk.Toplevel | None = None
+        self._reference_search_var: tk.StringVar | None = None
+        self._reference_list_frame: tk.Frame | None = None
+        self._reference_canvas: tk.Canvas | None = None
 
+        self._build_menu()
         self._build_ui()
         self._bind_events()
         self._offer_resume_saved_game()
@@ -89,6 +94,188 @@ class ChessGUI:
         self.root.protocol("WM_DELETE_WINDOW", self._on_close)
         self._schedule_tick()
         self._schedule_autosave()
+
+    def _build_menu(self) -> None:
+        menubar = tk.Menu(self.root)
+        main_menu = tk.Menu(menubar, tearoff=0)
+        main_menu.add_command(label="Новая игра", command=self.new_game)
+        main_menu.add_command(label="Справочник (F1)", command=self.open_reference_window)
+        main_menu.add_separator()
+        main_menu.add_command(label="Сохранить игру", command=self.save_game)
+        main_menu.add_command(label="Загрузить игру", command=self.load_game)
+        menubar.add_cascade(label="Меню", menu=main_menu)
+        self.root.config(menu=menubar)
+
+    def open_reference_window(self) -> None:
+        if self.reference_window is not None and self.reference_window.winfo_exists():
+            self.reference_window.lift()
+            self.reference_window.focus_force()
+            return
+
+        win = tk.Toplevel(self.root)
+        self.reference_window = win
+        win.title("Справочник способностей")
+        win.geometry("760x620")
+        win.configure(bg="#2b2b2b")
+        win.transient(self.root)
+        try:
+            win.grab_set()
+        except Exception:
+            pass
+
+        header = tk.Frame(win, bg="#2b2b2b")
+        header.pack(fill=tk.X, padx=12, pady=(12, 6))
+        tk.Label(
+            header,
+            text="Справочник способностей (50)",
+            font=("Segoe UI", 14, "bold"),
+            fg="white",
+            bg="#2b2b2b",
+        ).pack(anchor="w")
+        tk.Label(
+            header,
+            text="Таймер партии не ставится на паузу при открытии справочника.",
+            font=("Segoe UI", 9),
+            fg="#cccccc",
+            bg="#2b2b2b",
+        ).pack(anchor="w", pady=(2, 0))
+
+        search_row = tk.Frame(win, bg="#2b2b2b")
+        search_row.pack(fill=tk.X, padx=12, pady=(0, 8))
+        tk.Label(search_row, text="Поиск:", font=("Segoe UI", 10), fg="white", bg="#2b2b2b").pack(side=tk.LEFT)
+        self._reference_search_var = tk.StringVar()
+        search_entry = tk.Entry(search_row, textvariable=self._reference_search_var, font=("Segoe UI", 10))
+        search_entry.pack(side=tk.LEFT, fill=tk.X, expand=True, padx=(8, 0))
+        search_entry.bind("<KeyRelease>", lambda _e: self._render_reference_list())
+
+        body = tk.Frame(win, bg="#2b2b2b")
+        body.pack(fill=tk.BOTH, expand=True, padx=12, pady=(0, 12))
+        canvas = tk.Canvas(body, bg="#1f1f1f", highlightthickness=0)
+        scrollbar = tk.Scrollbar(body, orient="vertical", command=canvas.yview)
+        canvas.configure(yscrollcommand=scrollbar.set)
+        scrollbar.pack(side=tk.RIGHT, fill=tk.Y)
+        canvas.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
+        self._reference_canvas = canvas
+
+        list_frame = tk.Frame(canvas, bg="#1f1f1f")
+        self._reference_list_frame = list_frame
+        window_id = canvas.create_window((0, 0), window=list_frame, anchor="nw")
+
+        def _on_frame_configure(_event=None):
+            canvas.configure(scrollregion=canvas.bbox("all"))
+
+        def _on_canvas_configure(event):
+            canvas.itemconfigure(window_id, width=event.width)
+
+        list_frame.bind("<Configure>", _on_frame_configure)
+        canvas.bind("<Configure>", _on_canvas_configure)
+
+        def _on_mousewheel(event):
+            if not canvas.winfo_exists():
+                return
+            delta = event.delta
+            if delta == 0 and hasattr(event, "num"):
+                delta = 120 if event.num == 4 else -120
+            canvas.yview_scroll(int(-1 * (delta / 120)), "units")
+
+        canvas.bind_all("<MouseWheel>", _on_mousewheel)
+        canvas.bind_all("<Button-4>", _on_mousewheel)
+        canvas.bind_all("<Button-5>", _on_mousewheel)
+
+        def _close(_event=None):
+            if self.reference_window is not None and self.reference_window.winfo_exists():
+                try:
+                    canvas.unbind_all("<MouseWheel>")
+                    canvas.unbind_all("<Button-4>")
+                    canvas.unbind_all("<Button-5>")
+                except Exception:
+                    pass
+                try:
+                    win.grab_release()
+                except Exception:
+                    pass
+                self.reference_window.destroy()
+            self.reference_window = None
+            self._reference_search_var = None
+            self._reference_list_frame = None
+            self._reference_canvas = None
+
+        win.protocol("WM_DELETE_WINDOW", _close)
+        win.bind("<Escape>", _close)
+        search_entry.bind("<Escape>", _close)
+        search_entry.focus_set()
+        self._render_reference_list()
+
+    def _reference_condition_text(self, ability) -> str:
+        req = ability.requiredPieceType
+        names = {"B": "слон", "P": "пешка", "N": "конь", "R": "ладья", "Q": "ферзь", "K": "король"}
+        if req:
+            return f"Требуется {names.get(req, req)} на доске"
+        return "Без условий"
+
+    def _render_reference_list(self) -> None:
+        frame = self._reference_list_frame
+        if frame is None or not frame.winfo_exists():
+            return
+        for child in frame.winfo_children():
+            child.destroy()
+
+        query = ""
+        if self._reference_search_var is not None:
+            query = self._reference_search_var.get().strip().lower()
+
+        items = [ABILITY_POOL[d["id"]] for d in ABILITY_DEFINITIONS if d["id"] in ABILITY_POOL]
+        if query:
+            items = [a for a in items if query in a.name.lower() or query in a.id.lower()]
+
+        if not items:
+            tk.Label(
+                frame,
+                text="Ничего не найдено.",
+                font=("Segoe UI", 10),
+                fg="#dddddd",
+                bg="#1f1f1f",
+                pady=12,
+            ).pack(anchor="w", padx=10, pady=10)
+            return
+
+        for i, ability in enumerate(items, start=1):
+            row = tk.Frame(frame, bg="#2a2a2a", bd=1, relief=tk.SOLID)
+            row.pack(fill=tk.X, padx=8, pady=4)
+            title = f"{i}. {ability.name}"
+            tk.Label(
+                row,
+                text=title,
+                font=("Segoe UI", 10, "bold"),
+                fg="#f5f5f5",
+                bg="#2a2a2a",
+                anchor="w",
+                justify="left",
+                wraplength=680,
+            ).pack(fill=tk.X, padx=8, pady=(6, 2))
+            tk.Label(
+                row,
+                text=ability.description,
+                font=("Segoe UI", 9),
+                fg="#dddddd",
+                bg="#2a2a2a",
+                anchor="w",
+                justify="left",
+                wraplength=680,
+            ).pack(fill=tk.X, padx=8, pady=(0, 2))
+            tk.Label(
+                row,
+                text=f"Условие доступности: {self._reference_condition_text(ability)}",
+                font=("Segoe UI", 9, "italic"),
+                fg="#b8d7ff",
+                bg="#2a2a2a",
+                anchor="w",
+                justify="left",
+                wraplength=680,
+            ).pack(fill=tk.X, padx=8, pady=(0, 6))
+
+        if self._reference_canvas is not None:
+            self._reference_canvas.configure(scrollregion=self._reference_canvas.bbox("all"))
 
     def _build_ui(self) -> None:
         self.main = tk.Frame(self.root, bg="#2b2b2b")
@@ -312,6 +499,9 @@ class ChessGUI:
         tk.Button(btn_row, text="????????? ??????", command=self.load_game, bg="#3f4f5a", fg="white").pack(
             side=tk.LEFT, fill=tk.X, expand=True, padx=(2, 0)
         )
+        tk.Button(controls, text="Справочник (F1)", command=self.open_reference_window, bg="#4a4f6a", fg="white").pack(
+            fill=tk.X, pady=(4, 2)
+        )
 
         self.force_skip_btn = tk.Button(
             controls,
@@ -342,6 +532,7 @@ class ChessGUI:
     def _bind_events(self) -> None:
         self.canvas.bind("<Button-1>", self.on_board_click)
         self.root.bind("<F2>", lambda _e: self.on_force_skip_turn(manual=True))
+        self.root.bind("<F1>", lambda _e: self.open_reference_window())
 
     def _schedule_tick(self) -> None:
         self._tick()
