@@ -494,6 +494,8 @@ class ChessGUI:
             lines.append(f"Требование: на доске должен быть {req_names.get(req, req)}.")
         else:
             lines.append("Требование: нет привязки к конкретной фигуре.")
+        if ability_id in ("remote_capture", "remote_capture_non_queen"):
+            lines.append("Ограничение: нельзя применить к ферзю.")
         if self.state.turn_phase != "abilities":
             lines.append("Сейчас недоступно: способности только в Фазе 1.")
         elif self.state.pending_ability and self.state.pending_ability != ability_id:

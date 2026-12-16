@@ -6,21 +6,32 @@ from abilities import AbilityEngine, AbilityManager, ABILITY_POOL, ABILITY_IDS, 
 
 
 class TestAbilities(unittest.TestCase):
-    def test_pool_has_15_data_driven_abilities(self):
-        self.assertEqual(len(ABILITY_IDS), 15)
-        required = {
+    def test_pool_has_50_unique_valid_abilities(self):
+        self.assertEqual(len(ABILITY_IDS), 50)
+        self.assertEqual(len(set(ABILITY_IDS)), 50)
+        required_present = {
             "accelerate_opponent_timer","bishop_boomerang","skip_opponent_turn","remote_capture","instant_promote_pawn",
             "freeze_piece","double_knight_move","king_shield","swap_positions","steal_ability",
-            "extra_move","remove_enemy_pawn","promote_to_knight","double_rook_move","time_boost_self",
+            "remove_enemy_pawn","promote_to_knight","double_rook_move","time_boost_self",
         }
-        self.assertEqual(set(ABILITY_IDS), required)
+        self.assertTrue(required_present.issubset(set(ABILITY_IDS)))
+        self.assertNotIn("extra_move", ABILITY_IDS)
+        allowed_effects = {
+            "timer_speed_modifier","bishop_boomerang_capture","skip_turn","remove_enemy_piece","promote_pawn",
+            "freeze_piece","double_piece_move","king_shield","swap_own_pieces","steal_ability","add_time_self",
+            "move_and_return","teleport_piece","double_pawn_step","invert_colors","force_capture","undo_last_move",
+        }
         for aid in ABILITY_IDS:
             a = ABILITY_POOL[aid]
+            self.assertTrue(a.id)
             self.assertTrue(a.name)
             self.assertTrue(a.description)
             self.assertTrue(a.effectType)
+            self.assertIn(a.effectType, allowed_effects)
             self.assertIsInstance(a.effectParams, dict)
             self.assertTrue(hasattr(a, "requiredPieceType"))
+            if a.requiredPieceType is not None:
+                self.assertIn(a.requiredPieceType, {"P","N","B","R","Q","K"})
 
     def test_deal_unique_initial_hands(self):
         mgr = AbilityManager(rng=random.Random(1))
@@ -61,7 +72,7 @@ class TestAbilities(unittest.TestCase):
         self.assertTrue(res["ok"])
         self.assertTrue(state.skip_next_turn[BLACK])
 
-    def test_remote_capture_removes_enemy_piece_not_king(self):
+    def test_remote_capture_removes_enemy_piece_not_king_or_queen(self):
         mgr = AbilityManager(rng=random.Random(4))
         engine = AbilityEngine(mgr)
         state = engine.start_new_game()
@@ -71,9 +82,21 @@ class TestAbilities(unittest.TestCase):
         king_pos = alg_to_sq("e8")
         bad = engine.handle_square_click_for_ability(state, *king_pos)
         self.assertFalse(bad["ok"])
-        ok = engine.handle_square_click_for_ability(state, *alg_to_sq("e7"))
+
+        # queen target must be rejected (server-side)
+        state2 = engine.start_new_game()
+        state2.white_hand[0].ability_id = "remote_capture"
+        r2 = engine.begin_ability(state2, WHITE, 0)
+        self.assertTrue(r2["ok"] and r2.get("pending"))
+        queen_pos = alg_to_sq("d8")
+        bad_q = engine.handle_square_click_for_ability(state2, *queen_pos)
+        self.assertFalse(bad_q["ok"])
+        self.assertEqual(bad_q["error"], "Нельзя применить к ферзю")
+        self.assertIsNotNone(state2.board.get(*queen_pos))
+
+        ok = engine.handle_square_click_for_ability(state2, *alg_to_sq("e7"))
         self.assertTrue(ok["ok"])
-        self.assertIsNone(state.board.get(*alg_to_sq("e7")))
+        self.assertIsNone(state2.board.get(*alg_to_sq("e7")))
 
     def test_instant_promote_pawn(self):
         mgr = AbilityManager(rng=random.Random(5))
@@ -111,15 +134,24 @@ class TestAbilities(unittest.TestCase):
         self.assertEqual(b.get(*alg_to_sq("c1")).kind, "B")
         self.assertIsNone(b.get(*alg_to_sq("f4")))
 
-    def test_reset_only_once_per_turn(self):
+    def test_reset_only_once_per_turn_and_replaces_at_end_of_turn(self):
         mgr = AbilityManager(rng=random.Random(7))
         engine = AbilityEngine(mgr)
         state = engine.start_new_game()
+        old = state.white_hand[0].ability_id
         r1 = engine.reset_ability(state, WHITE, 0)
         self.assertTrue(r1["ok"])
         r2 = engine.reset_ability(state, WHITE, 1)
         self.assertFalse(r2["ok"])
+        # reset is consumed now but replacement happens at end of turn
+        self.assertEqual(state.white_hand[0].ability_id, old)
+        self.assertEqual(state.pending_replacements[WHITE], [0])
+        engine.end_ability_phase(state)
+        mv = engine.move_piece(state, alg_to_sq("e2"), alg_to_sq("e4"))
+        self.assertTrue(mv["ok"])
+        self.assertEqual(len(state.white_hand), 3)
         self.assertIn(state.white_hand[0].ability_id, ABILITY_POOL)
+        self.assertNotEqual(state.white_hand[0].ability_id, old)
 
     def test_cannot_use_two_abilities_same_turn(self):
         mgr = AbilityManager(rng=random.Random(8))
@@ -131,6 +163,25 @@ class TestAbilities(unittest.TestCase):
         self.assertTrue(ok["ok"])
         bad = engine.begin_ability(state, WHITE, 1)
         self.assertFalse(bad["ok"])
+
+    def test_deal_gives_three_random_and_replace_works(self):
+        mgr = AbilityManager(rng=random.Random(99))
+        engine = AbilityEngine(mgr)
+        state = engine.start_new_game()
+        self.assertEqual(len(state.white_hand), 3)
+        self.assertEqual(len(state.black_hand), 3)
+        # random but valid
+        self.assertTrue(all(a.ability_id in ABILITY_POOL for a in state.white_hand))
+        # replacement on use happens at end of turn
+        state.white_hand[0].ability_id = "time_boost_self"
+        old = state.white_hand[0].ability_id
+        res = engine.begin_ability(state, WHITE, 0)
+        self.assertTrue(res["ok"])
+        engine.end_ability_phase(state)
+        engine.move_piece(state, alg_to_sq("e2"), alg_to_sq("e4"))
+        self.assertEqual(len(state.white_hand), 3)
+        self.assertIn(state.white_hand[0].ability_id, ABILITY_POOL)
+        self.assertNotEqual(state.white_hand[0].ability_id, old)
 
     def test_freeze_piece_blocks_move_for_one_turn(self):
         engine = AbilityEngine(AbilityManager(rng=random.Random(9)))
@@ -231,7 +282,7 @@ class TestAbilities(unittest.TestCase):
         state.white_hand[0].ability_id = "steal_ability"
         state.black_hand[0].ability_id = "skip_opponent_turn"
         state.black_hand[1].ability_id = "time_boost_self"
-        state.black_hand[2].ability_id = "extra_move"
+        state.black_hand[2].ability_id = "king_shield"
         before_black = [a.ability_id for a in state.black_hand]
         res = engine.begin_ability(state, WHITE, 0)
         self.assertTrue(res["ok"])

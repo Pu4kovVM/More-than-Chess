@@ -41,21 +41,71 @@ class AbilityInstance:
 
 
 ABILITY_DEFINITIONS: list[dict[str, Any]] = [
+    # Базовые/уже реализованные
     {"id": "accelerate_opponent_timer", "name": "Ускорь таймер оппонента x2", "description": "Таймер оппонента течёт в 2 раза быстрее во время его следующего хода.", "requiredPieceType": None, "effectType": "timer_speed_modifier", "effectParams": {"multiplier": 2.0, "turns": 1}},
     {"id": "bishop_boomerang", "name": "Ход слоном с возвратом", "description": "Слон атакует по диагонали: может съесть фигуру, но возвращается на исходную клетку.", "requiredPieceType": "B", "effectType": "bishop_boomerang_capture", "effectParams": {"return_to_source": True}},
     {"id": "skip_opponent_turn", "name": "Пропусти ход оппонента", "description": "Оппонент пропускает свой следующий ход.", "requiredPieceType": None, "effectType": "skip_turn", "effectParams": {"turns": 1}},
-    {"id": "remote_capture", "name": "Съешь фигуру на расстоянии", "description": "Убери любую фигуру оппонента с доски, кроме короля.", "requiredPieceType": None, "effectType": "remove_enemy_piece", "effectParams": {"exclude": ["K"]}},
+    {"id": "remote_capture", "name": "Съешь фигуру на расстоянии", "description": "Убери любую фигуру оппонента с доски, кроме короля и ферзя.", "requiredPieceType": None, "effectType": "remove_enemy_piece", "effectParams": {"exclude": ["K", "Q"]}},
     {"id": "instant_promote_pawn", "name": "Мгновенное превращение пешки", "description": "Пешка мгновенно превращается в ферзя без достижения последней линии.", "requiredPieceType": "P", "effectType": "promote_pawn", "effectParams": {"promote_to": "Q"}},
     {"id": "freeze_piece", "name": "Заморозь фигуру", "description": "Одна фигура оппонента не может ходить 1 ход.", "requiredPieceType": None, "effectType": "freeze_piece", "effectParams": {"turns": 1}},
     {"id": "double_knight_move", "name": "Двойной ход конём", "description": "Конь делает два хода подряд в этом ходу.", "requiredPieceType": "N", "effectType": "double_piece_move", "effectParams": {"moves": 2, "pieceType": "N"}},
     {"id": "king_shield", "name": "Щит короля", "description": "Король неуязвим 1 ход (нельзя объявить шах).", "requiredPieceType": "K", "effectType": "king_shield", "effectParams": {"turns": 1}},
     {"id": "swap_positions", "name": "Обмен позиций", "description": "Поменяй местами две свои фигуры.", "requiredPieceType": None, "effectType": "swap_own_pieces", "effectParams": {"count": 2}},
     {"id": "steal_ability", "name": "Кража способности", "description": "Укради одну случайную способность оппонента.", "requiredPieceType": None, "effectType": "steal_ability", "effectParams": {"count": 1}},
-    {"id": "extra_move", "name": "Дополнительный ход", "description": "После обычного хода сделай ещё один ход в этот же ход.", "requiredPieceType": None, "effectType": "extra_turn", "effectParams": {"turns": 1}},
     {"id": "remove_enemy_pawn", "name": "Убрать пешку", "description": "Убери одну пешку оппонента с доски.", "requiredPieceType": None, "effectType": "remove_enemy_piece", "effectParams": {"exclude": ["K"], "only": ["P"]}},
     {"id": "promote_to_knight", "name": "Превращение в коня", "description": "Преврати свою пешку в коня мгновенно.", "requiredPieceType": "P", "effectType": "promote_pawn", "effectParams": {"promote_to": "N"}},
     {"id": "double_rook_move", "name": "Двойной ход ладьёй", "description": "Ладья делает два хода подряд в этом ходу.", "requiredPieceType": "R", "effectType": "double_piece_move", "effectParams": {"moves": 2, "pieceType": "R"}},
     {"id": "time_boost_self", "name": "Прибавь себе время", "description": "Добавь себе 30 секунд на таймер.", "requiredPieceType": None, "effectType": "add_time_self", "effectParams": {"seconds": 30}},
+
+    # Вариации таймера
+    {"id": "accelerate_opponent_timer_3x", "name": "Ускорь таймер оппонента x3", "description": "Таймер оппонента течёт в 3 раза быстрее во время его следующего хода.", "requiredPieceType": None, "effectType": "timer_speed_modifier", "effectParams": {"multiplier": 3.0, "turns": 1}},
+    {"id": "slow_opponent_timer", "name": "Замедление таймера", "description": "Таймер оппонента течёт в 2 раза медленнее во время его следующего хода.", "requiredPieceType": None, "effectType": "timer_speed_modifier", "effectParams": {"multiplier": 0.5, "turns": 1}},
+    {"id": "time_boost_10", "name": "+10 секунд", "description": "Добавь себе 10 секунд на таймер.", "requiredPieceType": None, "effectType": "add_time_self", "effectParams": {"seconds": 10}},
+    {"id": "time_boost_20", "name": "+20 секунд", "description": "Добавь себе 20 секунд на таймер.", "requiredPieceType": None, "effectType": "add_time_self", "effectParams": {"seconds": 20}},
+    {"id": "time_boost_45", "name": "+45 секунд", "description": "Добавь себе 45 секунд на таймер.", "requiredPieceType": None, "effectType": "add_time_self", "effectParams": {"seconds": 45}},
+
+    # Превращения пешки
+    {"id": "promote_to_rook", "name": "Превращение в ладью", "description": "Преврати свою пешку в ладью мгновенно.", "requiredPieceType": "P", "effectType": "promote_pawn", "effectParams": {"promote_to": "R"}},
+    {"id": "promote_to_bishop", "name": "Превращение в слона", "description": "Преврати свою пешку в слона мгновенно.", "requiredPieceType": "P", "effectType": "promote_pawn", "effectParams": {"promote_to": "B"}},
+    {"id": "promote_to_queen_fast", "name": "Ферзь из пешки", "description": "Выбери свою пешку и мгновенно преврати её в ферзя.", "requiredPieceType": "P", "effectType": "promote_pawn", "effectParams": {"promote_to": "Q"}},
+
+    # Удаление фигур (без ферзя для дистанционного/точечного съедения)
+    {"id": "remove_enemy_knight", "name": "Убрать коня", "description": "Убери одного коня оппонента с доски.", "requiredPieceType": None, "effectType": "remove_enemy_piece", "effectParams": {"exclude": ["K"], "only": ["N"]}},
+    {"id": "remove_enemy_bishop", "name": "Убрать слона", "description": "Убери одного слона оппонента с доски.", "requiredPieceType": None, "effectType": "remove_enemy_piece", "effectParams": {"exclude": ["K"], "only": ["B"]}},
+    {"id": "remove_enemy_rook", "name": "Убрать ладью", "description": "Убери одну ладью оппонента с доски.", "requiredPieceType": None, "effectType": "remove_enemy_piece", "effectParams": {"exclude": ["K"], "only": ["R"]}},
+    {"id": "remove_enemy_pawn_2", "name": "Снайпер по пешке", "description": "Сними с доски одну пешку оппонента (кроме короля недопустимо).", "requiredPieceType": None, "effectType": "remove_enemy_piece", "effectParams": {"exclude": ["K"], "only": ["P"]}},
+    {"id": "remote_capture_minor", "name": "Точный удар", "description": "Убери лёгкую фигуру оппонента (коня или слона) на расстоянии.", "requiredPieceType": None, "effectType": "remove_enemy_piece", "effectParams": {"exclude": ["K", "Q", "R", "P"], "only": ["N", "B"]}},
+    {"id": "remote_capture_non_queen", "name": "Дистанционное удаление", "description": "Убери любую фигуру оппонента, кроме короля и ферзя.", "requiredPieceType": None, "effectType": "remove_enemy_piece", "effectParams": {"exclude": ["K", "Q"]}},
+
+    # Заморозка/щит/контроль
+    {"id": "freeze_piece_2", "name": "Ледяная ловушка", "description": "Заморозь одну фигуру оппонента на 1 ход.", "requiredPieceType": None, "effectType": "freeze_piece", "effectParams": {"turns": 1}},
+    {"id": "freeze_knight", "name": "Стоп, конь!", "description": "Заморозь фигуру оппонента на 1 ход (выбери цель на доске).", "requiredPieceType": None, "effectType": "freeze_piece", "effectParams": {"turns": 1}},
+    {"id": "king_shield_2", "name": "Королевский щит", "description": "Король получает защиту на 1 ход: ему нельзя объявить шах.", "requiredPieceType": "K", "effectType": "king_shield", "effectParams": {"turns": 1}},
+    {"id": "skip_opponent_turn_2", "name": "Потеря темпа", "description": "Оппонент пропускает свой следующий ход.", "requiredPieceType": None, "effectType": "skip_turn", "effectParams": {"turns": 1}},
+
+    # Двойные ходы фигур
+    {"id": "double_bishop_move", "name": "Двойной ход слоном", "description": "Слон делает два хода подряд в этом ходу.", "requiredPieceType": "B", "effectType": "double_piece_move", "effectParams": {"moves": 2, "pieceType": "B"}},
+    {"id": "double_queen_move", "name": "Двойной ход ферзём", "description": "Ферзь делает два хода подряд в этом ходу.", "requiredPieceType": "Q", "effectType": "double_piece_move", "effectParams": {"moves": 2, "pieceType": "Q"}},
+    {"id": "double_pawn_move", "name": "Рывок пешки", "description": "Пешка делает два хода подряд в этом ходу (по обычным правилам).", "requiredPieceType": "P", "effectType": "double_piece_move", "effectParams": {"moves": 2, "pieceType": "P"}},
+    {"id": "double_king_move", "name": "Манёвр короля", "description": "Король делает два хода подряд в этом ходу (по обычным правилам).", "requiredPieceType": "K", "effectType": "double_piece_move", "effectParams": {"moves": 2, "pieceType": "K"}},
+    {"id": "double_knight_move_2", "name": "Конь-спринтер", "description": "Конь делает два хода подряд в этом ходу.", "requiredPieceType": "N", "effectType": "double_piece_move", "effectParams": {"moves": 2, "pieceType": "N"}},
+    {"id": "double_rook_move_2", "name": "Ладья-экспресс", "description": "Ладья делает два хода подряд в этом ходу.", "requiredPieceType": "R", "effectType": "double_piece_move", "effectParams": {"moves": 2, "pieceType": "R"}},
+
+    # Обмен/кража
+    {"id": "swap_positions_2", "name": "Рокировка души", "description": "Поменяй местами две свои фигуры на доске.", "requiredPieceType": None, "effectType": "swap_own_pieces", "effectParams": {"count": 2}},
+    {"id": "swap_positions_3", "name": "Перестановка", "description": "Выбери две свои фигуры и поменяй их местами.", "requiredPieceType": None, "effectType": "swap_own_pieces", "effectParams": {"count": 2}},
+    {"id": "steal_ability_2", "name": "Воришка", "description": "Укради одну случайную способность у оппонента.", "requiredPieceType": None, "effectType": "steal_ability", "effectParams": {"count": 1}},
+
+    # Комбинированные/тематические из документа (через существующие эффекты)
+    {"id": "tempo_freeze", "name": "Заморозка времени", "description": "Заморозь выбранную фигуру оппонента на 1 ход, чтобы выиграть темп.", "requiredPieceType": None, "effectType": "freeze_piece", "effectParams": {"turns": 1}},
+    {"id": "remove_pawn_pressure", "name": "Сломай пешечную цепь", "description": "Убери пешку оппонента на расстоянии, чтобы ослабить его структуру.", "requiredPieceType": None, "effectType": "remove_enemy_piece", "effectParams": {"exclude": ["K"], "only": ["P"]}},
+    {"id": "bishop_sniper_return", "name": "Слон-невидимка", "description": "Слон может атаковать по диагонали и вернуться на исходное поле.", "requiredPieceType": "B", "effectType": "bishop_boomerang_capture", "effectParams": {"return_to_source": True}},
+    {"id": "time_pressure", "name": "Тайм-прессинг", "description": "Ускорь таймер оппонента x2 на его следующий ход.", "requiredPieceType": None, "effectType": "timer_speed_modifier", "effectParams": {"multiplier": 2.0, "turns": 1}},
+    {"id": "emergency_shield", "name": "Аварийный щит", "description": "Активируй защиту короля на 1 ход.", "requiredPieceType": "K", "effectType": "king_shield", "effectParams": {"turns": 1}},
+    {"id": "quick_castle_like", "name": "Перегруппировка", "description": "Поменяй местами две свои фигуры для быстрой перегруппировки.", "requiredPieceType": None, "effectType": "swap_own_pieces", "effectParams": {"count": 2}},
+    {"id": "knight_dash", "name": "Коневой рывок", "description": "Сделай два хода подряд одним конём.", "requiredPieceType": "N", "effectType": "double_piece_move", "effectParams": {"moves": 2, "pieceType": "N"}},
+    {"id": "rook_march", "name": "Марш ладьи", "description": "Сделай два хода подряд одной ладьёй.", "requiredPieceType": "R", "effectType": "double_piece_move", "effectParams": {"moves": 2, "pieceType": "R"}},
+    {"id": "queen_burst", "name": "Рывок ферзя", "description": "Сделай два хода подряд ферзём.", "requiredPieceType": "Q", "effectType": "double_piece_move", "effectParams": {"moves": 2, "pieceType": "Q"}},
 ]
 
 
@@ -400,6 +450,10 @@ class AbilityEngine:
         exclude = set(ability.effectParams.get("exclude", []))
         only = set(ability.effectParams.get("only", []))
         if target.kind in exclude:
+            if ability.id in ("remote_capture", "remote_capture_non_queen") and target.kind == "Q":
+                return {"ok": False, "error": "Нельзя применить к ферзю"}
+            if target.kind == "K":
+                return {"ok": False, "error": "Нельзя применить к королю"}
             return {"ok": False, "error": "Cannot target this piece"}
         if only and target.kind not in only:
             return {"ok": False, "error": "Invalid target piece type"}
