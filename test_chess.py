@@ -183,3 +183,12 @@ if __name__ == "__main__":
         self.assertEqual(state.turn_phase, "abilities")
         self.assertIsNone(state.double_move_piece[WHITE])
         self.assertEqual(state.extra_moves_left[WHITE], 0)
+
+    def test_state_contains_both_player_hands_for_opponent_panel(self):
+        engine = AbilityEngine(AbilityManager())
+        state = engine.start_new_game()
+        self.assertEqual(len(state.white_hand), 3)
+        self.assertEqual(len(state.black_hand), 3)
+        # opponent hand is the other side's current 3 abilities (not history)
+        self.assertEqual(len(state.hand_for(BLACK)), 3)
+        self.assertEqual(len(state.hand_for(WHITE)), 3)

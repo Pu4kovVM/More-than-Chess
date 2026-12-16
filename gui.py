@@ -191,7 +191,7 @@ class ChessGUI:
 
         abilities_frame = tk.LabelFrame(
             right,
-            text="Способности (текущий ход)",
+            text="Ваши способности",
             fg="white",
             bg="#2b2b2b",
             font=("Segoe UI", 10, "bold"),
@@ -227,6 +227,46 @@ class ChessGUI:
             btn.pack(fill=tk.X)
             self.ability_buttons.append(btn)
             self.ability_tooltips.append(ToolTip(btn, ""))
+
+        opp_frame = tk.LabelFrame(
+            right,
+            text="Способности оппонента",
+            fg="#bbbbbb",
+            bg="#2b2b2b",
+            font=("Segoe UI", 10, "bold"),
+            labelanchor="n",
+            bd=1,
+            relief=tk.SOLID,
+        )
+        opp_frame.pack(fill=tk.BOTH, expand=False, pady=(0, 10))
+
+        self.opponent_ability_buttons: list[tk.Button] = []
+        self.opponent_ability_name_vars: list[tk.StringVar] = []
+        self.opponent_ability_tooltips: list[ToolTip] = []
+        for i in range(3):
+            row = tk.Frame(opp_frame, bg="#2b2b2b")
+            row.pack(fill=tk.X, padx=8, pady=4)
+            name_var = tk.StringVar(value=f"Ability {i+1}")
+            self.opponent_ability_name_vars.append(name_var)
+            btn = tk.Button(
+                row,
+                textvariable=name_var,
+                font=("Segoe UI", 9),
+                wraplength=300,
+                justify="left",
+                anchor="w",
+                bg="#3a3a3a",
+                fg="#aaaaaa",
+                activebackground="#3a3a3a",
+                activeforeground="#aaaaaa",
+                disabledforeground="#9a9a9a",
+                relief=tk.GROOVE,
+                state=tk.DISABLED,
+                takefocus=0,
+            )
+            btn.pack(fill=tk.X)
+            self.opponent_ability_buttons.append(btn)
+            self.opponent_ability_tooltips.append(ToolTip(btn, ""))
 
         controls = tk.Frame(right, bg="#2b2b2b")
         controls.pack(fill=tk.X, pady=(4, 8))
@@ -472,11 +512,11 @@ class ChessGUI:
                 name = ability.name if ability else hand[i].ability_id
                 prefix = ""
                 if self.state.pending_ability == hand[i].ability_id:
-                    prefix = "[ВЫБОР ЦЕЛИ] "
+                    prefix = "[Выбрано] "
                 elif self.state.used_ability_slot.get(self.state.active_color) == i:
-                    prefix = "[ИСПОЛЬЗОВАНА] "
+                    prefix = "[Использовано] "
                 elif self.state.reset_ability_slot.get(self.state.active_color) == i:
-                    prefix = "[СБРОШЕНА] "
+                    prefix = "[Сброшено] "
                 self.ability_name_vars[i].set(prefix + name)
 
                 can_use, reason = self.engine.can_use_ability(self.state, self.state.active_color, i)
@@ -498,6 +538,8 @@ class ChessGUI:
                 self.ability_tooltips[i].set_text("")
                 btn.configure(state=tk.DISABLED, bg="#3a3a3a")
 
+        self._refresh_opponent_abilities_panel()
+
         can_reset = (
             not self.state.game_over
             and self.state.turn_phase == "abilities"
@@ -516,6 +558,23 @@ class ChessGUI:
             else:
                 self.force_skip_btn.configure(state=tk.DISABLED, bg="#6b4a1f")
 
+    def _refresh_opponent_abilities_panel(self) -> None:
+        if not hasattr(self, "opponent_ability_buttons"):
+            return
+        opponent = "black" if self.state.active_color == "white" else "white"
+        hand = self.state.hand_for(opponent)
+        for i, btn in enumerate(self.opponent_ability_buttons):
+            if i < len(hand):
+                ability = ABILITY_POOL.get(hand[i].ability_id)
+                name = ability.name if ability else hand[i].ability_id
+                self.opponent_ability_name_vars[i].set(name)
+                tip = self._opponent_ability_tooltip(hand[i].ability_id)
+                self.opponent_ability_tooltips[i].set_text(tip)
+            else:
+                self.opponent_ability_name_vars[i].set("-")
+                self.opponent_ability_tooltips[i].set_text("")
+            btn.configure(state=tk.DISABLED, bg="#3a3a3a", fg="#a8a8a8")
+
     def _ability_tooltip(self, ability_id: str, can_use: bool, reason: str) -> str:
         ability = ABILITY_POOL.get(ability_id)
         if not ability:
@@ -524,29 +583,41 @@ class ChessGUI:
         req = ability.requiredPieceType
         req_names = {"B": "слон", "P": "пешка", "N": "конь", "R": "ладья", "Q": "ферзь", "K": "король"}
         if req:
-            lines.append(f"Требование: на доске должен быть {req_names.get(req, req)}.")
+            lines.append(f"Условие: на доске должна быть {req_names.get(req, req)}.")
         else:
-            lines.append("Требование: нет привязки к конкретной фигуре.")
+            lines.append("Условие: нет требования по типу фигуры.")
         if ability_id in ("remote_capture", "remote_capture_non_queen"):
-            lines.append("Ограничение: нельзя применить к ферзю.")
+            lines.append("Ограничение: нельзя снимать ферзя.")
         if self.state.turn_phase != "abilities":
-            lines.append("Сейчас недоступно: способности только в Фазе 1.")
+            lines.append("Сейчас недоступно: способности только в фазе 1.")
         elif self.state.pending_ability and self.state.pending_ability != ability_id:
-            lines.append("Сейчас недоступно: сначала завершите/отмените выбранную способность.")
+            lines.append("Сейчас недоступно: завершите/отмените выбранную способность.")
         elif self.state.used_ability_slot.get(self.state.active_color) is not None and not can_use:
             if reason == "Ability already used this turn":
-                lines.append("Недоступно: способность уже использована в этом ходу.")
+                lines.append("Недоступно: способность уже использована в этот ход.")
             elif reason:
                 lines.append(f"Недоступно: {self._ru_reason(reason)}")
             else:
-                lines.append("Недоступно в текущем ходу.")
+                lines.append("Недоступно в этот ход.")
         elif self.state.reset_ability_slot.get(self.state.active_color) is not None and reason == "Reset already used this turn":
-            lines.append("Недоступно: в этом ходу уже выполнен сброс способности.")
+            lines.append("Недоступно: в этот ход уже был сброс способности.")
         elif not can_use and reason:
             lines.append(f"Недоступно: {self._ru_reason(reason)}")
         else:
-            lines.append("Доступно: можно использовать в Фазе 1.")
+            lines.append("Доступно: можно использовать в фазе 1.")
         return "\n".join(lines)
+
+    def _opponent_ability_tooltip(self, ability_id: str) -> str:
+        ability = ABILITY_POOL.get(ability_id)
+        if not ability:
+            return "Неизвестная способность"
+        req = ability.requiredPieceType
+        req_names = {"B": "слон", "P": "пешка", "N": "конь", "R": "ладья", "Q": "ферзь", "K": "король"}
+        condition = f"Нужна фигура: {req_names.get(req, req)}." if req else "Нет требования по типу фигуры."
+        extra = ""
+        if ability_id in ("remote_capture", "remote_capture_non_queen"):
+            extra = "\nОграничение: нельзя снимать ферзя."
+        return f"{ability.name}\n\n{ability.description}\n\nУсловие доступности: {condition}{extra}\n\nТолько просмотр."
 
     def _ru_reason(self, reason: str) -> str:
         mapping = {

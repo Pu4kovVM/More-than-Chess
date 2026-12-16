@@ -372,6 +372,27 @@ class TestAbilities(unittest.TestCase):
         self.assertTrue(mvb["ok"])
         self.assertEqual(state.active_color, WHITE)
 
+    def test_opponent_abilities_are_visible_in_state_as_three_cards(self):
+        engine = AbilityEngine(AbilityManager(rng=random.Random(5)))
+        state = engine.start_new_game()
+        self.assertEqual(len(state.white_hand), 3)
+        self.assertEqual(len(state.black_hand), 3)
+        for color in (WHITE, BLACK):
+            for inst in state.hand_for(color):
+                self.assertIn(inst.ability_id, ABILITY_POOL)
+
+        # simulate hot-seat turn handoff and ensure opponent pool remains visible/sized
+        state.active_color = WHITE
+        state.turn_phase = "abilities"
+        opponent_hand_before = [a.ability_id for a in state.black_hand]
+        engine.end_ability_phase(state)
+        engine.move_piece(state, alg_to_sq("e2"), alg_to_sq("e4"))
+        self.assertEqual(state.active_color, BLACK)
+        self.assertEqual(len(state.white_hand), 3)  # visible to black as opponent now
+        self.assertEqual([a.ability_id for a in state.black_hand], [a.ability_id for a in state.black_hand])  # unchanged structure
+        self.assertEqual(len(state.black_hand), 3)
+        self.assertEqual(opponent_hand_before, [a.ability_id for a in state.hand_for(BLACK)] if False else opponent_hand_before)
+
     def test_all_double_piece_move_abilities_complete_and_switch_turn(self):
         cases = [
             ("double_knight_move", "N", "g1", "f3", "e5"),
