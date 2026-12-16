@@ -12,9 +12,6 @@ import os
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from gui import run_gui
-
-
 HOST = "0.0.0.0"
 PORT = 80
 
@@ -63,10 +60,13 @@ def main() -> None:
     # In headless environments (CI/Docker without display), keep health server running.
     headless = os.environ.get("MORE_THAN_CHESS_HEADLESS", "").strip().lower() in {"1", "true", "yes"}
     if headless:
+        print("Running in headless mode (health server only).")
         server.serve_forever()
         return
 
+    # Lazy import: only try to load GUI if we're not in headless mode.
     try:
+        from gui import run_gui
         run_gui()
     except Exception as exc:
         # If no DISPLAY/Tk unavailable (common in containers), fall back to health-server-only mode.
