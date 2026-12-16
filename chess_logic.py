@@ -93,6 +93,26 @@ class Move:
         return s
 
 
+class Match:
+    """Compatibility wrapper exposing force_skip_turn for the engine-driven game state."""
+
+    def __init__(self, state, engine):
+        self.state = state
+        self.engine = engine
+
+    @property
+    def current_turn(self) -> str:
+        return self.state.active_color
+
+    @current_turn.setter
+    def current_turn(self, value: str) -> None:
+        self.state.active_color = value
+        self.state.board.turn = value
+
+    def force_skip_turn(self, reason: str = "manual"):
+        return self.engine.force_skip_turn(self.state, reason=reason)
+
+
 class Board:
     def __init__(self) -> None:
         self.grid: list[list[Piece | None]] = [[None for _ in range(8)] for _ in range(8)]

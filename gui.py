@@ -74,6 +74,8 @@ class ChessGUI:
         self.last_tick_ms: int | None = None
         self.invalid_square: tuple[int, int] | None = None
         self.invalid_square_job: str | None = None
+        self.last_action_ms: int = int(time.time() * 1000)
+        self.force_skip_btn: tk.Button | None = None
 
         self._build_ui()
         self._bind_events()
@@ -263,6 +265,18 @@ class ChessGUI:
             side=tk.LEFT, fill=tk.X, expand=True, padx=(2, 0)
         )
 
+        self.force_skip_btn = tk.Button(
+            controls,
+            text="⚠ Пропустить ход (сброс)",
+            command=lambda: self.on_force_skip_turn(manual=True),
+            bg="#6b4a1f",
+            fg="white",
+            activebackground="#8a5f25",
+            disabledforeground="#9a9a9a",
+            state=tk.DISABLED,
+        )
+        self.force_skip_btn.pack(fill=tk.X, pady=(4, 2))
+
         legend = (
             "Фаза 1: используйте/сбросьте способность или завершите фазу. "
             "Фаза 2: выберите фигуру и сделайте ход."
@@ -279,10 +293,19 @@ class ChessGUI:
 
     def _bind_events(self) -> None:
         self.canvas.bind("<Button-1>", self.on_board_click)
+        self.root.bind("<F2>", lambda _e: self.on_force_skip_turn(manual=True))
 
     def _schedule_tick(self) -> None:
         self._tick()
         self.root.after(200, self._schedule_tick)
+
+    def _mark_action(self) -> None:
+        self.last_action_ms = int(time.time() * 1000)
+
+    def _is_stuck(self) -> bool:
+        if self.state.game_over:
+            return False
+        return (int(time.time() * 1000) - self.last_action_ms) >= 30000
 
     def _tick(self) -> None:
         ms = int(time.time() * 1000)
@@ -293,9 +316,11 @@ class ChessGUI:
         self.last_tick_ms = ms
         if delta_ms <= 0 or self.state.game_over:
             self._refresh_timers_only()
+            self._update_force_skip_button()
             return
         self.engine.tick(self.state, delta_ms / 1000.0)
         self._refresh_timers_only()
+        self._update_force_skip_button()
         if self.state.game_over:
             self.draw()
 
@@ -483,6 +508,14 @@ class ChessGUI:
         self.reset_btn.configure(state=(tk.NORMAL if can_reset else tk.DISABLED))
         self.cancel_ability_btn.configure(state=(tk.NORMAL if self.state.pending_ability else tk.DISABLED))
 
+        if self.force_skip_btn is not None:
+            if self.state.game_over:
+                self.force_skip_btn.configure(state=tk.DISABLED, bg="#6b4a1f")
+            elif self._is_stuck():
+                self.force_skip_btn.configure(state=tk.NORMAL, bg="#b35a00")
+            else:
+                self.force_skip_btn.configure(state=tk.DISABLED, bg="#6b4a1f")
+
     def _ability_tooltip(self, ability_id: str, can_use: bool, reason: str) -> str:
         ability = ABILITY_POOL.get(ability_id)
         if not ability:
@@ -567,6 +600,8 @@ class ChessGUI:
     def on_board_click(self, event: tk.Event) -> None:
         if self.state.game_over:
             return
+        self._mark_action()
+        self._mark_action()
         col = event.x // SQUARE_SIZE
         row = event.y // SQUARE_SIZE
         if not (0 <= row < 8 and 0 <= col < 8):
@@ -675,6 +710,8 @@ class ChessGUI:
     def on_ability_click(self, index: int) -> None:
         if self.state.game_over:
             return
+        self._mark_action()
+        self._mark_action()
         color = self.state.active_color
         result = self.engine.begin_ability(self.state, color, index)
         if not result.get("ok"):
@@ -690,6 +727,7 @@ class ChessGUI:
         if self.state.pending_ability:
             self.engine.cancel_pending_ability(self.state)
             self.state.status_message = "Выбор способности отменён."
+            self._mark_action()
             self.draw()
 
     def on_end_phase(self) -> None:
@@ -698,6 +736,42 @@ class ChessGUI:
             msg = self._ru_reason(result.get("error", "Cannot end phase"))
             self.state.status_message = msg
             self._show_error(msg)
+        else:
+            self._mark_action()
+        self.draw()
+
+    def _update_force_skip_button(self) -> None:
+        if not self.force_skip_btn:
+            return
+        if self.state.game_over:
+            self.force_skip_btn.configure(state=tk.DISABLED)
+            return
+        if self._is_stuck():
+            self.force_skip_btn.configure(state=tk.NORMAL, bg="#b35a00")
+        else:
+            self.force_skip_btn.configure(state=tk.DISABLED, bg="#6b4a1f")
+
+    def on_force_skip_turn(self, manual: bool = False) -> None:
+        if self.state.game_over:
+            return
+        if manual:
+            ok = messagebox.askyesno(
+                "Пропустить ход",
+                "Вы уверены? Ход будет завершён без применения эффекта способности.",
+                parent=self.root,
+            )
+            if not ok:
+                return
+            reason = "manual-f2"
+        else:
+            reason = "idle-timeout"
+        res = self.engine.force_skip_turn(self.state, reason=reason)
+        if not res.get("ok"):
+            self._show_error(self._ru_reason(res.get("error", "Cannot skip turn")))
+        self.legal_targets = []
+        self.invalid_square = None
+        self.last_tick_ms = int(time.time() * 1000)
+        self._mark_action()
         self.draw()
 
     def on_reset_ability_prompt(self) -> None:
@@ -751,6 +825,7 @@ class ChessGUI:
         self.legal_targets = []
         self.last_tick_ms = None
         self.invalid_square = None
+        self._mark_action()
         self.draw()
 
     def save_game(self) -> None:
@@ -759,7 +834,8 @@ class ChessGUI:
             with open(self.save_path, "w", encoding="utf-8") as f:
                 json.dump(data, f, ensure_ascii=False, indent=2)
             self.state.status_message = f"Игра сохранена: {self.save_path}"
-            self.draw()
+            self._mark_action()
+        self.draw()
         except Exception as e:
             messagebox.showerror("Сохранение", f"Не удалось сохранить: {e}")
 
@@ -780,7 +856,8 @@ class ChessGUI:
                 self.state.status_message = self.state.board.status_text()
             if "turn_phase" not in data:
                 self.state.turn_phase = "abilities"
-            self.draw()
+            self._mark_action()
+        self.draw()
         except Exception as e:
             messagebox.showerror("Загрузка", f"Не удалось загрузить: {e}")
 

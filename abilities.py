@@ -555,10 +555,9 @@ class AbilityEngine:
         state.pending_ability = None
         state.pending_ability_source = None
         state.selected_square = (row, col)
-        state.double_move_piece[color] = {"pos": [row, col], "pieceType": req, "moves_left": int(ability.effectParams.get("moves", 2)) - 0}
-        # keep remaining moves count as "moves to make"; we'll decrement on actual moves
-        state.double_move_piece[color]["moves_left"] = int(ability.effectParams.get("moves", 2))
+        state.double_move_piece[color] = {"pos": [row, col], "pieceType": req, "moves_left": int(ability.effectParams.get("moves", 2))}
         self._consume_ability(state, color, hand_index)
+        state.turn_phase = "move"
         state.status_message = f"{self._color_name(color)} activated double move. Make {state.double_move_piece[color]['moves_left']} moves with that piece."
         return {"ok": True, "applied": True, "message": state.status_message, "double_move": True}
 
@@ -745,6 +744,7 @@ class AbilityEngine:
             moved_piece = board.get(end[0], end[1])
             if dm["moves_left"] > 0 and moved_piece and moved_piece.color == color and moved_piece.kind == dm.get("pieceType"):
                 state.selected_square = (end[0], end[1])
+                state.turn_phase = "move"
                 state.status_message = f"{self._color_name(color)} must make {dm['moves_left']} more move(s) with the same piece."
                 # keep turn same, do not finalize
                 self._update_game_over(state)
@@ -793,6 +793,7 @@ class AbilityEngine:
         state.pending_ability_source = None
         state.selected_square = None
         state.double_move_piece[ended_color] = None
+        state.extra_moves_left[ended_color] = 0
         state.used_ability_slot[ended_color] = None
         state.reset_ability_slot[ended_color] = None
         state.turn_phase = "abilities"
@@ -852,6 +853,25 @@ class AbilityEngine:
         mult = state.timer_speed_multiplier.get(color, 1.0) if state.timer_speed_turns_left.get(color, 0) > 0 else 1.0
         state.set_time_for(color, state.time_for(color) - seconds * mult)
         self._update_game_over(state)
+
+    def force_skip_turn(self, state: GameState, reason: str = "manual") -> dict:
+        if state.game_over:
+            return {"ok": False, "error": "Game is over"}
+        ended_color = state.active_color
+        # clear transient/turn-local action state
+        state.pending_ability = None
+        state.pending_ability_source = None
+        state.selected_square = None
+        state.double_move_piece[ended_color] = None
+        state.extra_moves_left[ended_color] = 0
+        # also clear any stale double-move state for safety
+        for c in (WHITE, BLACK):
+            if c != ended_color and state.double_move_piece.get(c):
+                state.double_move_piece[c] = None
+        self.finalize_turn(state)
+        state.status_message = f"Forced skip: {self._color_name(ended_color)}'s turn was reset. Phase 1: Abilities — {self._color_name(state.active_color)}."
+        print(f"FORCED TURN SKIP by player {ended_color} at turn {state.board.fullmove_number} ({reason})")
+        return {"ok": True, "message": state.status_message}
 
     def _update_game_over(self, state: GameState) -> None:
         board = state.board

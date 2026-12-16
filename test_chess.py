@@ -1,6 +1,7 @@
 import unittest
 
-from chess_logic import Board, Piece, WHITE, BLACK, alg_to_sq, sq_to_alg
+from chess_logic import Board, Piece, WHITE, BLACK, alg_to_sq, sq_to_alg, Match
+from abilities import AbilityEngine, AbilityManager
 
 
 class TestChessLogic(unittest.TestCase):
@@ -162,3 +163,23 @@ class TestChessLogic(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+    def test_force_skip_turn_via_match_wrapper(self):
+        engine = AbilityEngine(AbilityManager())
+        state = engine.start_new_game()
+        match = Match(state, engine)
+        state.active_color = WHITE
+        state.turn_phase = "abilities"
+        state.white_hand[0].ability_id = "double_knight_move"
+        engine.begin_ability(state, WHITE, 0)
+        engine.handle_square_click_for_ability(state, *alg_to_sq("g1"))
+        mv1 = engine.move_piece(state, alg_to_sq("g1"), alg_to_sq("f3"))
+        self.assertTrue(mv1["continue_turn"])
+
+        res = match.force_skip_turn("test")
+        self.assertTrue(res["ok"])
+        self.assertEqual(match.current_turn, BLACK)
+        self.assertEqual(state.turn_phase, "abilities")
+        self.assertIsNone(state.double_move_piece[WHITE])
+        self.assertEqual(state.extra_moves_left[WHITE], 0)
