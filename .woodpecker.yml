@@ -1,48 +1,52 @@
+﻿when:
+  - event: push
+    branch: main
+
 steps:
-  # ШАГ 1: Сборка и unit-тесты
+  # Ш 1: Сборка и unit-тесты
   build_and_test:
     image: python:3.11-slim
     commands:
-      - echo ">>> Запуск unit-тестов..."
+      - echo ">>> апуск unit-тестов..."
       - python test_unit.py
 
-  # ШАГ 2: Раскатка на Staging
+  # Ш 2: аскатка на Staging
   deploy_staging:
     image: docker:cli
     volumes:
       - //var/run/docker.sock:/var/run/docker.sock
     commands:
-      - echo ">>> Остановка старого Staging..."
+      - echo ">>> становка старого Staging..."
       - docker compose -f docker-compose.staging.yml down || true
       - echo ">>> Сборка и запуск нового Staging..."
       - docker compose -f docker-compose.staging.yml up -d --build
 
-  # ШАГ 3: E2E тесты на Staging (обращается к реальному запущенному контейнеру!)
-    e2e_test:
-        image: curlimages/curl:latest # или тот образ, который у тебя уже указан
-        commands:
-          - echo ">>> Ожидание запуска Staging и выполнение E2E health-check..."
-          - |
-            for i in $(seq 1 15); do
-              echo "Попытка $i/15..."
-              if curl -fsS http://host.docker.internal:8080/health; then
-                echo ""
-                echo ">>> E2E успешно пройден!"
-                exit 0
-              fi
-              sleep 2
-            done
-            echo ">>> E2E провален! Проверка подробного ответа:"
-            curl -v http://host.docker.internal:8080/health || true
-            exit 1
+  # Ш 3: E2E тесты на Staging
+  e2e_test:
+    image: curlimages/curl:latest
+    commands:
+      - echo ">>> жидание запуска Staging и выполнение E2E health-check..."
+      - |
+        for i in $(seq 1 15); do
+          echo "опытка $i/15..."
+          if curl -fsS http://host.docker.internal:8080/health; then
+            echo ""
+            echo ">>> E2E успешно пройден!"
+            exit 0
+          fi
+          sleep 2
+        done
+        echo ">>> E2E провален! роверка подробного ответа:"
+        curl -v http://host.docker.internal:8080/health || true
+        exit 1
 
-  # ШАГ 4: Раскатка на Production (та же версия, что прошла E2E)
+  # Ш 4: аскатка на Production
   deploy_production:
     image: docker:cli
     volumes:
       - //var/run/docker.sock:/var/run/docker.sock
     commands:
-      - echo ">>> Остановка старого Production..."
+      - echo ">>> становка старого Production..."
       - docker compose -f docker-compose.production.yml down || true
-      - echo ">>> Запуск Production..."
+      - echo ">>> апуск Production..."
       - docker compose -f docker-compose.production.yml up -d --build
