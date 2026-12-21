@@ -18,13 +18,23 @@ steps:
       - docker compose -f docker-compose.staging.yml up -d --build
 
   # ШАГ 3: E2E тесты на Staging (обращается к реальному запущенному контейнеру!)
-  e2e_test:
-    image: alpine/curl
-    commands:
-      - echo ">>> Ожидание запуска Staging (5 сек)..."
-      - sleep 5
-      - echo ">>> Выполнение E2E health-check..."
-      - curl -f http://host.docker.internal:8080/health || (echo "E2E провален!" && exit 1)
+    e2e_test:
+        image: curlimages/curl:latest # или тот образ, который у тебя уже указан
+        commands:
+          - echo ">>> Ожидание запуска Staging и выполнение E2E health-check..."
+          - |
+            for i in $(seq 1 15); do
+              echo "Попытка $i/15..."
+              if curl -fsS http://host.docker.internal:8080/health; then
+                echo ""
+                echo ">>> E2E успешно пройден!"
+                exit 0
+              fi
+              sleep 2
+            done
+            echo ">>> E2E провален! Проверка подробного ответа:"
+            curl -v http://host.docker.internal:8080/health || true
+            exit 1
 
   # ШАГ 4: Раскатка на Production (та же версия, что прошла E2E)
   deploy_production:
