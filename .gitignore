@@ -63,3 +63,5 @@ docker-compose.*.override.yaml
 
 # Project-specific
 auto-opencode.ps1
+
+/More-than-Chess/
