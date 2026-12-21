@@ -3,50 +3,50 @@
     branch: main
 
 steps:
-  # Ш 1: Сборка и unit-тесты
+  # ШАГ 1: Сборка и unit-тесты
   build_and_test:
     image: python:3.11-slim
     commands:
-      - echo ">>> апуск unit-тестов..."
+      - echo ">>> Запуск unit-тестов..."
       - python test_unit.py
 
-  # Ш 2: аскатка на Staging
+  # ШАГ 2: Раскатка на Staging
   deploy_staging:
     image: docker:cli
     volumes:
       - //var/run/docker.sock:/var/run/docker.sock
     commands:
-      - echo ">>> становка старого Staging..."
+      - echo ">>> Остановка старого Staging..."
       - docker compose -f docker-compose.staging.yml down || true
       - echo ">>> Сборка и запуск нового Staging..."
       - docker compose -f docker-compose.staging.yml up -d --build
 
-  # Ш 3: E2E тесты на Staging
+  # ШАГ 3: E2E тесты на Staging
   e2e_test:
     image: curlimages/curl:latest
     commands:
-      - echo ">>> жидание запуска Staging и выполнение E2E health-check..."
+      - echo ">>> Ожидание запуска Staging и выполнение E2E health-check..."
       - |
         for i in $(seq 1 15); do
-          echo "опытка $i/15..."
-          if curl -fsS http://host.docker.internal:8080/health; then
+          echo "Попытка $i/15..."
+          if curl -fsS http://host.docker.internal:18080/health; then
             echo ""
             echo ">>> E2E успешно пройден!"
             exit 0
           fi
           sleep 2
         done
-        echo ">>> E2E провален! роверка подробного ответа:"
-        curl -v http://host.docker.internal:8080/health || true
+        echo ">>> E2E провален! Проверка подробного ответа:"
+        curl -v http://host.docker.internal:18080/health || true
         exit 1
 
-  # Ш 4: аскатка на Production
+  # ШАГ 4: Раскатка на Production
   deploy_production:
     image: docker:cli
     volumes:
       - //var/run/docker.sock:/var/run/docker.sock
     commands:
-      - echo ">>> становка старого Production..."
+      - echo ">>> Остановка старого Production..."
       - docker compose -f docker-compose.production.yml down || true
-      - echo ">>> апуск Production..."
+      - echo ">>> Запуск Production..."
       - docker compose -f docker-compose.production.yml up -d --build
