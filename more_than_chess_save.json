@@ -189,29 +189,29 @@
     "halfmove_clock": 0,
     "fullmove_number": 1
   },
-  "white_time_sec": 539.8859999999974,
+  "white_time_sec": 399.86199999999695,
   "black_time_sec": 600.0,
   "active_color": "white",
   "white_hand": [
     {
-      "ability_id": "remote_capture_non_queen"
+      "ability_id": "promote_to_knight"
     },
     {
-      "ability_id": "swap_positions_3"
+      "ability_id": "double_king_move"
     },
     {
-      "ability_id": "time_boost_self"
+      "ability_id": "double_knight_move_2"
     }
   ],
   "black_hand": [
     {
-      "ability_id": "swap_positions_2"
+      "ability_id": "promote_to_bishop"
+    },
+    {
+      "ability_id": "time_boost_45"
     },
     {
       "ability_id": "double_knight_move"
-    },
-    {
-      "ability_id": "steal_ability_2"
     }
   ],
   "reset_used_this_turn": false,
@@ -261,5 +261,5 @@
     "black": null
   },
   "save_version": 1,
-  "saved_at": 1797975787.426532
+  "saved_at": 1797978053.1837194
 }

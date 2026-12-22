@@ -190,5 +190,65 @@ class AuthHttpTests(unittest.TestCase):
         self.assertTrue(callable(client.login))
 
 
+from services import UserService, MatchService, MatchmakingService, TimerManager
+from repositories import init_chess_db, UserRepository, MatchRepository, MatchmakingQueueRepository
+from domain import MatchRecord
+
+
+class DomainServiceTests(unittest.TestCase):
+    def setUp(self):
+        self.tmpdir = tempfile.mkdtemp()
+        self.db_path = os.path.join(self.tmpdir, "chess.db")
+        init_chess_db(self.db_path)
+        self.user_service = UserService(UserRepository(self.db_path))
+        self.match_service = MatchService(MatchRepository(self.db_path), self.user_service)
+        self.mm = MatchmakingService(MatchmakingQueueRepository(self.db_path), self.user_service)
+
+    def test_user_profile_search_ban_stats(self):
+        p = self.user_service.ensure_profile("alice")
+        self.assertEqual(p.login, "alice")
+        self.user_service.update_profile("alice", display_name="Alice A", bio="hi")
+        found = self.user_service.search("ali")
+        self.assertTrue(any(u.login == "alice" for u in found))
+        self.user_service.ban("alice", True)
+        self.assertTrue(self.user_service.get_profile("alice").banned)
+        self.user_service.record_result("alice", "win")
+        self.assertEqual(self.user_service.get_profile("alice").wins, 1)
+
+    def test_match_history_and_stats(self):
+        self.user_service.ensure_profile("white")
+        self.user_service.ensure_profile("black")
+        match = MatchRecord(white_login="white", black_login="black", moves=10, duration_sec=60)
+        saved = self.match_service.finish_match(match, "1-0")
+        self.assertIsNotNone(saved.id)
+        hist = self.match_service.history("white")
+        self.assertEqual(len(hist), 1)
+        self.assertEqual(self.user_service.get_profile("white").wins, 1)
+        self.assertEqual(self.user_service.get_profile("black").losses, 1)
+
+    def test_matchmaking_pairing(self):
+        self.user_service.ensure_profile("p1")
+        self.user_service.ensure_profile("p2")
+        self.mm.join("p1")
+        self.mm.join("p2")
+        pair = self.mm.try_match()
+        self.assertIsNotNone(pair)
+        a, b = pair
+        self.assertEqual({a.login, b.login}, {"p1", "p2"})
+        self.assertFalse(self.mm.status("p1")["queued"])
+
+    def test_timer_manager(self):
+        tm = TimerManager()
+        fired = {"v": False}
+
+        def cb():
+            fired["v"] = True
+
+        tm.start("t1", 0.05, cb)
+        time.sleep(0.2)
+        self.assertTrue(fired["v"])
+        tm.cancel_all()
+
+
 if __name__ == "__main__":
     unittest.main()
