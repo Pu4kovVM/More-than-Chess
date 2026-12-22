@@ -4,7 +4,7 @@
       [
         {
           "color": "black",
-          "kind": "K"
+          "kind": "R"
         },
         {
           "color": "black",
@@ -20,13 +20,16 @@
         },
         {
           "color": "black",
-          "kind": "R"
+          "kind": "K"
         },
         {
           "color": "black",
           "kind": "B"
         },
-        null,
+        {
+          "color": "black",
+          "kind": "N"
+        },
         {
           "color": "black",
           "kind": "R"
@@ -42,8 +45,12 @@
           "kind": "P"
         },
         {
-          "color": "white",
-          "kind": "Q"
+          "color": "black",
+          "kind": "P"
+        },
+        {
+          "color": "black",
+          "kind": "P"
         },
         {
           "color": "black",
@@ -53,8 +60,10 @@
           "color": "black",
           "kind": "P"
         },
-        null,
-        null,
+        {
+          "color": "black",
+          "kind": "P"
+        },
         {
           "color": "black",
           "kind": "P"
@@ -76,14 +85,8 @@
         null,
         null,
         null,
-        {
-          "color": "black",
-          "kind": "P"
-        },
-        {
-          "color": "black",
-          "kind": "P"
-        },
+        null,
+        null,
         null
       ],
       [
@@ -93,10 +96,7 @@
         null,
         null,
         null,
-        {
-          "color": "white",
-          "kind": "P"
-        },
+        null,
         null
       ],
       [
@@ -130,8 +130,14 @@
           "color": "white",
           "kind": "P"
         },
-        null,
-        null,
+        {
+          "color": "white",
+          "kind": "P"
+        },
+        {
+          "color": "white",
+          "kind": "P"
+        },
         {
           "color": "white",
           "kind": "P"
@@ -162,7 +168,10 @@
           "color": "white",
           "kind": "B"
         },
-        null,
+        {
+          "color": "white",
+          "kind": "N"
+        },
         {
           "color": "white",
           "kind": "R"
@@ -176,40 +185,37 @@
       "k": true,
       "q": true
     },
-    "en_passant": [
-      2,
-      5
-    ],
+    "en_passant": null,
     "halfmove_clock": 0,
-    "fullmove_number": 4
+    "fullmove_number": 1
   },
-  "white_time_sec": 537.3579999999995,
-  "black_time_sec": 521.1289999999982,
+  "white_time_sec": 539.8859999999974,
+  "black_time_sec": 600.0,
   "active_color": "white",
   "white_hand": [
     {
-      "ability_id": "remove_enemy_rook"
+      "ability_id": "remote_capture_non_queen"
     },
     {
-      "ability_id": "freeze_piece"
+      "ability_id": "swap_positions_3"
     },
     {
-      "ability_id": "time_boost_10"
+      "ability_id": "time_boost_self"
     }
   ],
   "black_hand": [
     {
-      "ability_id": "double_rook_move_2"
+      "ability_id": "swap_positions_2"
     },
     {
-      "ability_id": "promote_to_bishop"
+      "ability_id": "double_knight_move"
     },
     {
-      "ability_id": "double_rook_move"
+      "ability_id": "steal_ability_2"
     }
   ],
   "reset_used_this_turn": false,
-  "ability_used_this_turn": true,
+  "ability_used_this_turn": false,
   "skip_next_turn": {
     "white": false,
     "black": false
@@ -240,16 +246,14 @@
   },
   "game_over": false,
   "winner": null,
-  "status_message": "White gained 10 seconds. End phase to continue.",
+  "status_message": "Phase 1: Abilities — White may use or reset one ability, or end phase.",
   "turn_phase": "abilities",
   "pending_replacements": {
-    "white": [
-      2
-    ],
+    "white": [],
     "black": []
   },
   "used_ability_slot": {
-    "white": 2,
+    "white": null,
     "black": null
   },
   "reset_ability_slot": {
@@ -257,5 +261,5 @@
     "black": null
   },
   "save_version": 1,
-  "saved_at": 1797391284.7089643
+  "saved_at": 1797975787.426532
 }

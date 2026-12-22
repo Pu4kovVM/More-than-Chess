@@ -13,6 +13,11 @@ from tkinter import messagebox
 from chess_logic import WHITE, BLACK, sq_to_alg
 from abilities import AbilityEngine, GameState, ABILITY_POOL, ABILITY_DEFINITIONS
 
+try:
+    from auth_client import AuthClient
+except Exception:  # pragma: no cover
+    AuthClient = None
+
 BOARD_SIZE = 8
 SQUARE_SIZE = 72
 BOARD_PIXELS = BOARD_SIZE * SQUARE_SIZE
@@ -87,6 +92,10 @@ class ChessGUI:
         self._reference_list_frame: tk.Frame | None = None
         self._reference_canvas: tk.Canvas | None = None
 
+        self.auth_token: str | None = None
+        self.auth_login: str | None = None
+        self.auth_client = AuthClient() if AuthClient is not None else None
+
         self._build_menu()
         self._build_ui()
         self._bind_events()
@@ -105,7 +114,96 @@ class ChessGUI:
         main_menu.add_command(label="Сохранить игру", command=self.save_game)
         main_menu.add_command(label="Загрузить игру", command=self.load_game)
         menubar.add_cascade(label="Меню", menu=main_menu)
+
+        account_menu = tk.Menu(menubar, tearoff=0)
+        account_menu.add_command(label="Вход / Регистрация", command=self.open_auth_dialog)
+        account_menu.add_command(label="Выход из аккаунта", command=self.auth_logout)
+        account_menu.add_command(label="Текущий аккаунт", command=self.show_auth_status)
+        menubar.add_cascade(label="Аккаунт", menu=account_menu)
         self.root.config(menu=menubar)
+
+    def open_auth_dialog(self) -> None:
+        if self.auth_client is None:
+            messagebox.showerror("Аккаунт", "Модуль авторизации недоступен.", parent=self.root)
+            return
+        win = tk.Toplevel(self.root)
+        win.title("Вход / Регистрация")
+        win.geometry("360x260")
+        win.configure(bg="#2b2b2b")
+        win.transient(self.root)
+        try:
+            win.grab_set()
+        except Exception:
+            pass
+
+        tk.Label(win, text="Логин (имя аккаунта):", fg="white", bg="#2b2b2b").pack(anchor="w", padx=12, pady=(12, 2))
+        login_var = tk.StringVar()
+        login_entry = tk.Entry(win, textvariable=login_var)
+        login_entry.pack(fill=tk.X, padx=12)
+
+        tk.Label(win, text="Пароль:", fg="white", bg="#2b2b2b").pack(anchor="w", padx=12, pady=(8, 2))
+        password_var = tk.StringVar()
+        password_entry = tk.Entry(win, textvariable=password_var, show="*")
+        password_entry.pack(fill=tk.X, padx=12)
+
+        status_var = tk.StringVar(value=f"Текущий: {self.auth_login or 'не выполнен вход'}")
+        tk.Label(win, textvariable=status_var, fg="#cccccc", bg="#2b2b2b", wraplength=320).pack(pady=(8, 4))
+
+        def do_register():
+            res = self.auth_client.register(login_var.get(), password_var.get())
+            if res.get("ok"):
+                self.auth_login = res.get("login", login_var.get().strip())
+                status_var.set(f"Зарегистрирован: {self.auth_login}")
+                messagebox.showinfo("Аккаунт", f"Аккаунт {self.auth_login} создан.", parent=win)
+            else:
+                status_var.set(res.get("error", "Ошибка регистрации"))
+                messagebox.showerror("Аккаунт", res.get("error", "Ошибка регистрации"), parent=win)
+
+        def do_login():
+            res = self.auth_client.login(login_var.get(), password_var.get())
+            if res.get("ok"):
+                self.auth_token = res.get("token")
+                self.auth_login = res.get("login", login_var.get().strip())
+                status_var.set(f"Вход выполнен: {self.auth_login}")
+                messagebox.showinfo("Аккаунт", f"Вход выполнен: {self.auth_login}", parent=win)
+            else:
+                status_var.set(res.get("error", "Ошибка входа"))
+                messagebox.showerror("Аккаунт", res.get("error", "Ошибка входа"), parent=win)
+
+        btns = tk.Frame(win, bg="#2b2b2b")
+        btns.pack(fill=tk.X, padx=12, pady=8)
+        tk.Button(btns, text="Регистрация", command=do_register, bg="#3f5a3f", fg="white").pack(side=tk.LEFT, fill=tk.X, expand=True, padx=(0, 2))
+        tk.Button(btns, text="Вход", command=do_login, bg="#1565C0", fg="white").pack(side=tk.LEFT, fill=tk.X, expand=True, padx=(2, 0))
+
+        def close():
+            try:
+                win.grab_release()
+            except Exception:
+                pass
+            win.destroy()
+
+        tk.Button(win, text="Закрыть", command=close, bg="#444444", fg="white").pack(pady=(0, 8))
+        win.protocol("WM_DELETE_WINDOW", close)
+
+    def auth_logout(self) -> None:
+        if self.auth_client is None:
+            return
+        if not self.auth_token:
+            messagebox.showinfo("Аккаунт", "Вход не выполнен.", parent=self.root)
+            return
+        res = self.auth_client.logout()
+        self.auth_token = None
+        self.auth_login = None
+        if res.get("ok"):
+            messagebox.showinfo("Аккаунт", "Выход выполнен.", parent=self.root)
+        else:
+            messagebox.showwarning("Аккаунт", res.get("error", "Ошибка выхода"), parent=self.root)
+
+    def show_auth_status(self) -> None:
+        if self.auth_token and self.auth_login:
+            messagebox.showinfo("Аккаунт", f"Вы вошли как: {self.auth_login}", parent=self.root)
+        else:
+            messagebox.showinfo("Аккаунт", "Вход не выполнен.", parent=self.root)
 
     def open_reference_window(self) -> None:
         if self.reference_window is not None and self.reference_window.winfo_exists():
