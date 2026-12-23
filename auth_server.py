@@ -23,7 +23,8 @@ from typing import Any, Dict, Optional
 # Configuration
 # ---------------------------------------------------------------------------
 
-DEFAULT_HOST = "127.0.0.1"
+DEFAULT_HOST = "127.0.0.1"  # client-side default (localhost)
+DEFAULT_BIND_HOST = "0.0.0.0"  # allow remote clients when explicitly exposed
 DEFAULT_PORT = 8765
 DEFAULT_DB_PATH = "data/users.db"
 
@@ -37,7 +38,13 @@ SALT_BYTES = 16
 
 
 def get_host() -> str:
-    return os.environ.get("AUTH_HOST") or os.environ.get("HOST") or DEFAULT_HOST
+    # Used by clients to connect. Defaults to localhost for safety.
+    return os.environ.get("AUTH_HOST") or os.environ.get("AUTH_CLIENT_HOST") or DEFAULT_HOST
+
+
+def get_bind_host() -> str:
+    # Used by the server socket. Defaults to all interfaces for remote access.
+    return os.environ.get("AUTH_BIND_HOST") or os.environ.get("BIND_HOST") or os.environ.get("AUTH_HOST") or DEFAULT_BIND_HOST
 
 
 def get_port() -> int:
@@ -612,7 +619,7 @@ class AuthHandler(BaseHTTPRequestHandler):
 
 
 def create_server(host: Optional[str] = None, port: Optional[int] = None) -> ThreadingHTTPServer:
-    host = host or get_host()
+    host = host or get_bind_host()
     port = port if port is not None else get_port()
     init_db(get_db_path())
     return ThreadingHTTPServer((host, port), AuthHandler)

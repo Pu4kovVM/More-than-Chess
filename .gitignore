@@ -64,4 +64,7 @@ docker-compose.*.override.yaml
 # Project-specific
 auto-opencode.ps1
 
+# Runtime game database (auto-created)
+data/chess.db
+
 /More-than-Chess/

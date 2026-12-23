@@ -222,6 +222,9 @@ class GameState:
             "winner": self.winner,
             "status_message": self.status_message,
             "turn_phase": self.turn_phase,
+            "selected_square": (list(self.selected_square) if self.selected_square else None),
+            "pending_ability": self.pending_ability,
+            "pending_ability_source": (list(self.pending_ability_source) if self.pending_ability_source else None),
             "pending_replacements": {k: list(v) for k, v in self.pending_replacements.items()},
             "used_ability_slot": dict(self.used_ability_slot),
             "reset_ability_slot": dict(self.reset_ability_slot),
@@ -249,6 +252,11 @@ class GameState:
         gs.winner = data.get("winner")
         gs.status_message = data.get("status_message", "")
         gs.turn_phase = data.get("turn_phase", "abilities")
+        ss = data.get("selected_square")
+        gs.selected_square = tuple(ss) if ss else None
+        gs.pending_ability = data.get("pending_ability")
+        pas = data.get("pending_ability_source")
+        gs.pending_ability_source = tuple(pas) if pas else None
         pr = data.get("pending_replacements", {})
         gs.pending_replacements = {WHITE: list(pr.get(WHITE, [])), BLACK: list(pr.get(BLACK, []))}
         uas = data.get("used_ability_slot", {})
@@ -689,8 +697,10 @@ class AbilityEngine:
             return {"ok": False, "error": "Game is over"}
         if state.pending_ability:
             return {"ok": False, "error": "Finish or cancel pending ability first"}
+        if state.turn_phase == "abilities" and not state.double_move_piece.get(state.active_color) and state.pending_ability is not None:
+            return {"ok": False, "error": "Finish or cancel pending ability first"}
         if state.turn_phase == "abilities" and not state.double_move_piece.get(state.active_color):
-            return {"ok": False, "error": "End ability phase before moving"}
+            state.turn_phase = "move"
         board = state.board
         color = state.active_color
         piece = board.get(start[0], start[1])
